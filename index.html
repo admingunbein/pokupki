@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#244d82">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Покупки">
+  <meta name="description" content="Общий список покупок Вовы и Оли">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <title>Покупки · Вова и Оля</title>
+</head>
+<body>
+  <main class="app">
+    <header class="header"><a class="brand" href="./" aria-label="Покупки, главная"><span class="brand-mark" aria-hidden="true">✓</span> покупки</a><span class="family">Вова и Оля</span></header>
+    <div id="status" class="status" role="status" aria-live="polite">Подключаемся…</div>
+    <div id="notice" class="notice" role="alert" hidden></div>
+    <section id="setup" class="panel" hidden>
+      <h1>Почти готово</h1><p>Осталось подключить ваш общий список. Инструкция находится в README проекта.</p><p>После настройки здесь появится вход для Вовы и Оли.</p>
+    </section>
+    <section id="auth" class="panel" hidden>
+      <div class="intro-icon" aria-hidden="true">✓</div><h1>За покупками.<br>Вместе.</h1><p>Один список на двоих. Добавляйте дома, вычёркивайте в магазине.</p>
+      <form id="login-form">
+        <label for="email">Ваш email</label><input id="email" type="email" autocomplete="username" inputmode="email" required placeholder="you@example.com">
+        <label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" required minlength="8">
+        <button class="primary wide" id="login" type="submit">Войти в общий список</button>
+      </form>
+      <p class="hint">Доступ есть только у двух подключённых аккаунтов. Забыли пароль? Обратитесь к владельцу проекта для восстановления доступа.</p>
+    </section>
+    <section id="shopping" hidden>
+      <div class="list-heading"><div><p id="greeting" class="muted"></p><h1>Нужно купить <span id="count" class="count">0</span></h1></div><button id="refresh" class="icon-button" aria-label="Обновить список">↻</button></div>
+      <div class="toolbar"><button id="select-mode" class="text-button">Вычеркнуть несколько</button><button id="logout" class="text-button muted">Выйти</button></div>
+      <div id="batch-bar" class="batch-bar" hidden><span id="selected-count">Выберите товары</span><button id="batch-done" class="primary">Куплено</button></div>
+      <div id="items" class="items" aria-label="Посмотреть список"></div>
+      <details id="completed"><summary>Куплено <span id="done-count">0</span></summary><p class="hint">Нажмите на товар, чтобы вернуть его в список.</p><div id="done-items" class="items"></div></details>
+      <form id="add-form" class="composer">
+        <label for="new-items">Добавить в список</label>
+        <textarea id="new-items" rows="3" maxlength="6000" placeholder="Молоко 2 л, хлеб, яблоки 1 кг" required aria-describedby="add-hint"></textarea>
+        <div class="composer-bottom"><span id="add-hint" class="hint">Через запятую<br>или с новой строки</span><button id="add" class="primary" type="submit">＋ Добавить</button></div>
+      </form>
+      <p class="footer-note">Ваш список хранится в облаке.<br>Изменения доступны вам обоим.</p>
+    </section>
+    <details class="install"><summary>Как установить на iPhone</summary><p>Откройте ссылку в Safari → «Поделиться» → «На экран “Домой”» → «Добавить». Каждый входит под своим email.</p></details>
+  </main>
+  <script type="module" src="/src/app.js"></script>
+</body>
+</html>
