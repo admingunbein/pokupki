@@ -1,6 +1,7 @@
+importScripts('./push-sw-events.js');
 // Only cache this PWA's public shell. Never cache Auth, REST or Realtime data.
 const PREFIX = `pokupki:${self.registration.scope}:`;
-const CACHE = PREFIX + 'v1';
+const CACHE = PREFIX + 'v2';
 const SHELL = ['./', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png' /* BUILD_ASSETS */];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
