@@ -1,3 +1,4 @@
+import { enableShoppingPush, disableShoppingPush, pushSupportStatus } from './shopping-push-client.js';
 import { createClient } from '@supabase/supabase-js';
 import { parseItems, escapeHtml as esc, makeStatusPayload } from './domain.js';
 import { configError } from './config.js';
@@ -164,7 +165,35 @@ $('login-form').addEventListener('submit', async event => {
   } catch { notice('Не удалось войти. Проверьте email, пароль и подключение к интернету.'); }
   finally { $('login').disabled = false; $('login').textContent = 'Войти в общий список'; }
 });
+const pushStatus = $('push-status');
+for (const [id, change, success] of [
+  ['push-enable', enableShoppingPush, 'Уведомления включены на этом устройстве.'],
+  ['push-disable', disableShoppingPush, 'Уведомления отключены на этом устройстве.'],
+]) {
+  $(id).addEventListener('click', async () => {
+    if (!user || !db) return;
+    $('push-enable').disabled = $('push-disable').disabled = true;
+    try {
+      await change({ supabase: db, workerUrl: `${import.meta.env.BASE_URL}sw.js` });
+      pushStatus.textContent = success;
+    } catch (error) { pushStatus.textContent = error.message; }
+    finally { $('push-enable').disabled = $('push-disable').disabled = false; }
+  });
+}
+if (!pushSupportStatus().available) {
+  $('push-enable').disabled = $('push-disable').disabled = true;
+  pushStatus.textContent = pushSupportStatus().reason;
+}
 $('logout').addEventListener('click', async () => {
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    const sub = await reg?.pushManager?.getSubscription();
+    if (sub) {
+      // Unsubscribe locally before sign-out so the next account on this device cannot receive old pushes.
+      await sub.unsubscribe();
+      await db.functions.invoke('shopping-push-register', { body: { action: 'unsubscribe', endpoint: sub.endpoint } });
+    }
+  } catch { /* sign-out still works offline */ }
   await db.auth.signOut({ scope:'local' }); await setUser(null);
 });
 $('refresh').addEventListener('click', refresh);
