@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Покупки">
-  <meta name="description" content="Общий список покупок Вовы и Оли">
+  <meta name="description" content="Общие покупки и дела Вовы и Оли">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-180.png">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -16,10 +16,19 @@
 <body>
   <main class="app">
     <header class="header"><a class="brand" href="./" aria-label="Покупки, главная"><span class="brand-mark" aria-hidden="true">✓</span> покупки</a><span class="family">Вова и Оля</span></header>
-    <div id="status" class="status" role="status" aria-live="polite">Подключаемся…</div>
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="notice" class="notice" role="alert" hidden></div>
     <section id="setup" class="panel" hidden>
       <h1>Почти готово</h1><p>Осталось подключить ваш общий список. Инструкция находится в README проекта.</p><p>После настройки здесь появится вход для Вовы и Оли.</p>
+    </section>
+    <section id="auth-loading" class="panel" hidden>
+      <div class="intro-icon" aria-hidden="true">✓</div>
+      <h1>Открываем список…</h1>
+      <p id="auth-loading-text">Проверяем сохранённый вход.</p>
+      <div class="toolbar">
+        <button id="auth-retry" class="primary" type="button" hidden>Проверить ещё раз</button>
+        <button id="auth-use-login" class="text-button" type="button" hidden>Войти заново</button>
+      </div>
     </section>
     <section id="auth" class="panel" hidden>
       <div class="intro-icon" aria-hidden="true">✓</div><h1>За покупками.<br>Вместе.</h1><p>Один список на двоих. Добавляйте дома, вычёркивайте в магазине.</p>
@@ -30,25 +39,62 @@
       </form>
       <p class="hint">Доступ есть только у двух подключённых аккаунтов. Забыли пароль? Обратитесь к владельцу проекта для восстановления доступа.</p>
     </section>
+
     <section id="shopping" hidden>
-      <div class="list-heading"><div><p id="greeting" class="muted"></p><h1>Нужно купить <span id="count" class="count">0</span></h1></div><button id="refresh" class="icon-button" aria-label="Обновить список">↻</button></div>
-      <details>
-        <summary>Уведомления</summary>
+      <div id="pull-indicator" class="pull-indicator" role="status" aria-live="polite" hidden>Потяните вниз, чтобы обновить</div>
+      <div id="pages-viewport" class="pages-viewport" aria-label="Покупки и дела">
+        <div id="pages-track" class="pages-track">
+          <section id="buy-page" class="swipe-page buy-page" aria-label="Что купить">
+            <div class="page-heading"><h1>Что купить <span id="count" class="count">0</span></h1></div>
+            <div class="toolbar"><button id="select-mode" class="text-button">Вычеркнуть несколько</button></div>
+            <div id="batch-bar" class="batch-bar" hidden><span id="selected-count">Выберите товары</span><button id="batch-done" class="primary">Куплено</button></div>
+            <div id="items" class="items" aria-label="Список покупок"></div>
+            <details id="completed"><summary>Куплено <span id="done-count">0</span></summary><p class="hint">Нажмите на товар, чтобы вернуть его в список.</p><div id="done-items" class="items"></div></details>
+            <form id="add-form" class="composer">
+              <label for="new-items">Добавить покупку</label>
+              <textarea id="new-items" rows="3" maxlength="6000" placeholder="Молоко 2 л, хлеб, яблоки 1 кг" required aria-describedby="add-hint"></textarea>
+              <div class="composer-bottom"><span id="add-hint" class="hint">Через запятую<br>или с новой строки</span><button id="add" class="primary" type="submit">＋ Добавить</button></div>
+            </form>
+          </section>
+
+          <section id="tasks-page" class="swipe-page tasks-page" aria-label="Что сделать" inert>
+            <div class="page-heading"><h1>Что сделать <span id="task-count" class="count task-count">0</span></h1></div>
+            <div id="tasks-error" class="tasks-error" role="alert" hidden></div>
+            <div class="tasks-group" data-person="Вова">
+              <h2 class="person-heading">Вова <span id="vova-task-count" class="count-small">0</span></h2>
+              <div id="vova-tasks" class="items task-items"></div>
+            </div>
+            <div class="tasks-group" data-person="Оля">
+              <h2 class="person-heading">Оля <span id="olya-task-count" class="count-small">0</span></h2>
+              <div id="olya-tasks" class="items task-items"></div>
+            </div>
+            <details id="tasks-completed" class="tasks-completed"><summary>Выполнено <span id="task-done-count">0</span></summary><p class="hint">Нажмите, чтобы вернуть задачу.</p><div id="done-tasks" class="items task-items"></div></details>
+            <form id="task-form" class="composer">
+              <label for="new-tasks">Добавить дело</label>
+              <textarea id="new-tasks" rows="3" maxlength="6000" placeholder="Позвонить в сервис, записать Габи к врачу" required aria-describedby="tasks-hint"></textarea>
+              <div class="task-assignee-line"><label for="task-assignee">Кому:</label><select id="task-assignee" aria-label="Кому поручить задачу"></select></div>
+              <div class="composer-bottom"><span id="tasks-hint" class="hint">Через запятую<br>или с новой строки</span><button id="add-task" class="primary" type="submit">＋ Добавить</button></div>
+            </form>
+          </section>
+        </div>
+      </div>
+      <div class="page-indicators" role="group" aria-label="Переключить списки">
+        <button id="dot-buy" class="page-dot active" aria-label="Что купить" aria-current="page" type="button"></button>
+        <button id="dot-tasks" class="page-dot" aria-label="Что сделать" type="button"></button>
+      </div>
+      <p class="swipe-hint">Смахните влево, чтобы открыть дела</p>
+      <div class="account-actions"><button id="logout" class="text-button muted">Выйти из аккаунта</button></div>
+      <p class="footer-note">Списки общие для Вовы и Оли. Изменения хранятся в облаке.</p>
+    </section>
+
+    <div id="help-area">
+      <details class="install"><summary>Как установить на iPhone</summary><p>Откройте ссылку в Safari → «Поделиться» → «На экран “Домой”» → «Добавить». Каждый входит под своим email только при первом запуске.</p></details>
+      <details class="install"><summary>Уведомления</summary>
+        <p>Пуш-уведомления о добавленных и вычеркнутых покупках приходят второму человеку даже при закрытом приложении, если разрешены на iPhone.</p>
         <div class="toolbar"><button id="push-enable" type="button" class="text-button">Включить уведомления</button><button id="push-disable" type="button" class="text-button muted">Отключить</button></div>
         <p id="push-status" aria-live="polite"></p>
       </details>
-      <div class="toolbar"><button id="select-mode" class="text-button">Вычеркнуть несколько</button><button id="logout" class="text-button muted">Выйти</button></div>
-      <div id="batch-bar" class="batch-bar" hidden><span id="selected-count">Выберите товары</span><button id="batch-done" class="primary">Куплено</button></div>
-      <div id="items" class="items" aria-label="Посмотреть список"></div>
-      <details id="completed"><summary>Куплено <span id="done-count">0</span></summary><p class="hint">Нажмите на товар, чтобы вернуть его в список.</p><div id="done-items" class="items"></div></details>
-      <form id="add-form" class="composer">
-        <label for="new-items">Добавить в список</label>
-        <textarea id="new-items" rows="3" maxlength="6000" placeholder="Молоко 2 л, хлеб, яблоки 1 кг" required aria-describedby="add-hint"></textarea>
-        <div class="composer-bottom"><span id="add-hint" class="hint">Через запятую<br>или с новой строки</span><button id="add" class="primary" type="submit">＋ Добавить</button></div>
-      </form>
-      <p class="footer-note">Ваш список хранится в облаке.<br>Изменения доступны вам обоим.</p>
-    </section>
-    <details class="install"><summary>Как установить на iPhone</summary><p>Откройте ссылку в Safari → «Поделиться» → «На экран “Домой”» → «Добавить». Каждый входит под своим email.</p></details>
+    </div>
   </main>
   <script type="module" src="/src/app.js"></script>
 </body>
