@@ -32,6 +32,11 @@
     </section>
     <section id="shopping" hidden>
       <div class="list-heading"><div><p id="greeting" class="muted"></p><h1>Нужно купить <span id="count" class="count">0</span></h1></div><button id="refresh" class="icon-button" aria-label="Обновить список">↻</button></div>
+      <details>
+        <summary>Уведомления</summary>
+        <div class="toolbar"><button id="push-enable" type="button" class="text-button">Включить уведомления</button><button id="push-disable" type="button" class="text-button muted">Отключить</button></div>
+        <p id="push-status" aria-live="polite"></p>
+      </details>
       <div class="toolbar"><button id="select-mode" class="text-button">Вычеркнуть несколько</button><button id="logout" class="text-button muted">Выйти</button></div>
       <div id="batch-bar" class="batch-bar" hidden><span id="selected-count">Выберите товары</span><button id="batch-done" class="primary">Куплено</button></div>
       <div id="items" class="items" aria-label="Посмотреть список"></div>
