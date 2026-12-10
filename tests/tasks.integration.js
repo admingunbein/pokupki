@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 test('new to-do lists: assignment, isolation, duplicate retries and optimistic completion', async t => {
   const pg = new PGlite();
-  const vova = randomUUID(), olya = randomUUID(), stranger = randomUUID();
+  const vova = randomUUID(), olya = randomUUID(), stranger = randomUUID(), unassigned = randomUUID();
   const listId = randomUUID(), otherListId = randomUUID();
   try {
     await pg.exec(`create role anon; create role authenticated;
@@ -22,7 +22,7 @@ test('new to-do lists: assignment, isolation, duplicate retries and optimistic c
     await pg.exec(await readFile(new URL('../supabase/002_tasks.sql', import.meta.url), 'utf8'));
     // Migration can be applied twice without destroying existing state.
     await pg.exec(await readFile(new URL('../supabase/002_tasks.sql', import.meta.url), 'utf8'));
-    await pg.query('insert into auth.users values ($1),($2),($3)', [vova,olya,stranger]);
+    await pg.query('insert into auth.users values ($1),($2),($3),($4)', [vova,olya,stranger,unassigned]);
     await pg.query('insert into public.shopping_members values ($1,$4,$6),($2,$4,$7),($3,$5,$8)',
       [vova,olya,stranger,listId,otherListId,'Вова','Оля','Другой']);
     async function asUser(uid, sql, args=[]) {
@@ -49,9 +49,12 @@ test('new to-do lists: assignment, isolation, duplicate retries and optimistic c
       assert.equal(rows.filter(r=>r.assigned_to===olya).length,1);
       assert.equal(rows.find(r=>r.title==='Купить билеты').created_by,olya);
     });
-    await t.test('outsider cannot read or create tasks and direct writes are prohibited', async () => {
+    await t.test('other lists are isolated, nonmembers cannot create tasks, and direct writes are prohibited', async () => {
       assert.equal((await read(stranger)).length,0);
-      await assert.rejects(add(stranger,['Чужое дело'],vova),/NO_ACCESS/);
+      await assert.rejects(add(stranger,['Чужое дело'],vova),/INVALID_TASKS/);
+      assert.equal((await read(unassigned)).length,0);
+      await assert.rejects(add(unassigned,['Чужое дело'],vova),/NO_ACCESS/);
+      assert.equal((await read(vova)).length,3);
       await assert.rejects(asUser(vova,'insert into public.shopping_tasks(list_id,title,created_by,assigned_to) values($1,$2,$3,$4)',[listId,'Без RPC',vova,olya]),/permission denied/);
       await pg.exec('set role anon');
       await assert.rejects(pg.query('select * from public.shopping_tasks'),/permission denied/);
