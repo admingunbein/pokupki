@@ -19,7 +19,7 @@ test('offline SW precaches the versioned JS/CSS bundle and keeps Supabase API un
     const sw=await readFile(join(tmp,'dist','sw.js'),'utf8');
     assert.match(sw, /\.\/assets\/index-abc\.js/);
     assert.match(sw, /\.\/assets\/index-def\.css/);
-    assert.match(sw,/offline-v3-[a-f0-9]{12}/);
+    assert.match(sw,/offline-v4-[a-f0-9]{12}/);
     assert.match(sw,/request\.method !== 'GET'/);
     assert.match(sw,/url\.origin !== scope\.origin/);
     assert.match(sw,/importScripts\('\.\/push-sw-events\.js'\)/);
