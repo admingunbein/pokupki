@@ -5,6 +5,7 @@ import { configError } from './config.js';
 import { createSessionRecovery } from './session-recovery.js';
 import { getSwipeProgress, getPageOpacities, getPageOffsets, swipeShouldSwitch, preferredTaskOwner } from './swipe-pages.js';
 import { applyShoppingStatus } from './shopping-optimistic.js';
+import { createCheckboxQueue } from './shopping-status-queue.js';
 import { ALL_CATEGORY, GENERAL_CATEGORY, categoryTheme, categoryCss, categoryName, visibleShoppingItems, targetCategoryForAdd, mayDeleteCategory } from './category-view.js';
 import './style.css';
 
@@ -31,7 +32,7 @@ let tasksError = '', categoriesError = '', selected = new Set(), pending = null,
 let authPhase = 'restoring', authRecovery = null;
 let activePage = 'buy', selectedCategory = 'general', categoryCreatePending = null, categoryDeletePending = null;
 // An in-flight status change is displayed immediately, without waiting for the network.
-let optimisticShopping = null, shoppingRevision = 0;
+let checkboxQueue = null, shoppingRevision = 0;
 
 function notice(message = '') { $('notice').textContent = message; $('notice').hidden = !message; }
 function isTaskPending() { return Boolean(pending && ['add_shopping_tasks','set_shopping_task_done'].includes(pending.rpc)); }
@@ -40,9 +41,7 @@ function memberId(name) { return members.find(m => m.display_name?.toLowerCase()
 function author(id) { return members.find(m => m.user_id === id)?.display_name || 'Участник'; }
 function selectedCategoryItems() {
   const visible = visibleShoppingItems(items, selectedCategory);
-  return optimisticShopping
-    ? applyShoppingStatus(visible, optimisticShopping.changes, optimisticShopping.done, user?.id)
-    : visible;
+  return checkboxQueue ? checkboxQueue.project(visible) : visible;
 }
 function categoryStorageKey() { return `pokupki-category:${url}:${user?.id}`; }
 function restoreCategorySelection() {
@@ -114,15 +113,16 @@ function status() {
   $('logout').disabled = busy;
   const addCategory = $('category-add');
   if (addCategory) addCategory.disabled = !user || busy || Boolean(pending) || offline || !categoriesFresh;
-  $('category-delete').disabled = !user || busy || Boolean(pending) || offline || !categoriesFresh || !mayDeleteCategory(selectedCategory);
-  $('delete-done-all').disabled = buyLocked || Boolean(pending);
+  $('category-delete').disabled = !user || busy || Boolean(pending) || Boolean(checkboxQueue?.size()) || offline || !categoriesFresh || !mayDeleteCategory(selectedCategory);
+  $('delete-done-all').disabled = buyLocked || Boolean(pending) || Boolean(checkboxQueue?.size());
   $('confirm-delete-category').disabled = busy || offline;
   $('confirm-delete-done').disabled = busy || offline;
-  document.querySelectorAll('.delete-done-item').forEach(el => { el.disabled = buyLocked || Boolean(pending); });
+  document.querySelectorAll('.delete-done-item').forEach(el => { el.disabled = buyLocked || Boolean(pending) || checkboxQueue?.has(el.dataset.deleteDone); });
   document.querySelectorAll('.category-chip').forEach(el => { el.disabled = busy || Boolean(pending); });
   $('batch-done').disabled = buyLocked || !selected.size || selected.size > 50 || Boolean(pending);
   $('select-mode').disabled = buyLocked || Boolean(pending);
-  document.querySelectorAll('.buy-item').forEach(el => { el.disabled = buyLocked || Boolean(pending); });
+  // A slow RPC only locks the affected product, not every checkbox on screen.
+  document.querySelectorAll('.buy-item').forEach(el => { el.disabled = buyLocked || Boolean(pending) || checkboxQueue?.has(el.dataset.id); });
   document.querySelectorAll('.task-item').forEach(el => { el.disabled = taskLocked || Boolean(pending); });
   $('push-enable').disabled = !user || busy || !pushSupportStatus().available;
   $('push-disable').disabled = !user || busy || !pushSupportStatus().available;
@@ -153,7 +153,7 @@ function fillAssignees() {
   control.innerHTML = choices.map(m => `<option value="${esc(m.user_id)}">${esc(m.display_name)}</option>`).join('');
   control.value = choices.some(m => m.user_id === old) ? old : member?.user_id || choices[0]?.user_id || '';
 }
-function render() {
+function renderShopping() {
   const visibleItems = selectedCategoryItems();
   const active = visibleItems.filter(i => !i.done), done = visibleItems.filter(i => i.done);
   const activeTheme = categoryTheme(selectedCategory, categories);
@@ -170,7 +170,6 @@ function render() {
   selected = new Set([...selected].filter(id => active.some(i => i.id === id)));
   $('count').textContent = active.length;
   $('done-count').textContent = done.length;
-  renderCategories();
   $('items').innerHTML = !member ? '<div class="loading">Проверяем доступ…</div>' : active.length
     ? active.map(itemMarkup).join('')
     : '<div class="empty"><strong>Всё под рукой</strong><p>Добавьте то, что нужно купить.</p></div>';
@@ -179,7 +178,10 @@ function render() {
   $('batch-bar').hidden = !selection;
   $('select-mode').textContent = selection ? 'Отменить выбор' : 'Вычеркнуть несколько';
   $('selected-count').textContent = selected.size ? `Выбрано: ${selected.size} из 50` : 'Выберите товары';
-
+  status();
+  schedulePageHeight();
+}
+function renderTasks() {
   const remaining = tasks.filter(t => !t.done), finished = tasks.filter(t => t.done);
   $('task-count').textContent = remaining.length;
   $('task-done-count').textContent = finished.length;
@@ -196,6 +198,37 @@ function render() {
   status();
   schedulePageHeight();
 }
+function render() {
+  renderCategories();
+  renderShopping();
+  renderTasks();
+}
+
+// Move ONE affected product between the existing DOM lists without rebuilding
+// category tabs, tasks, or dozens of unrelated rows. This runs synchronously
+// on tap; painting/network delivery happen independently afterward.
+function paintCheckboxImmediately(id) {
+  const item = selectedCategoryItems().find(row => row.id === id);
+  const old = [...document.querySelectorAll('#items .buy-item,#done-items .buy-item')]
+    .find(button => button.dataset.id === id);
+  if (!item || !old) { renderShopping(); return; }
+  const wrapper = old.closest('.done-item-row') || old;
+  wrapper.remove();
+  const destination = item.done ? $('done-items') : $('items');
+  if (destination.id === 'items' && destination.querySelector('.empty')) destination.innerHTML = '';
+  const html = item.done
+    ? `<div class="done-item-row" style="${categoryCss(categoryTheme(item.category_id, categories))}">${itemMarkup(item)}<button class="delete-done-item" type="button" data-delete-done="${esc(item.id)}" aria-label="Удалить навсегда: ${esc(item.title)}" title="Удалить навсегда">✕</button></div>`
+    : itemMarkup(item);
+  destination.insertAdjacentHTML('beforeend', html);
+  const active = selectedCategoryItems().filter(row => !row.done);
+  const completed = selectedCategoryItems().filter(row => row.done);
+  $('count').textContent = active.length;
+  $('done-count').textContent = completed.length;
+  $('completed').hidden = completed.length === 0;
+  if (!active.length) $('items').innerHTML = '<div class="empty"><strong>Всё под рукой</strong><p>Добавьте то, что нужно купить.</p></div>';
+  status();
+  schedulePageHeight();
+}
 
 const pendingKey = () => `pokupki-pending:${url}:${user?.id}`;
 const acceptedRpcs = new Set(['add_shopping_items','add_shopping_items_to_category','set_shopping_done','delete_completed_shopping_items','add_shopping_tasks','set_shopping_task_done']);
@@ -208,6 +241,12 @@ function restorePending() {
   try {
     const value = JSON.parse(sessionStorage.getItem(pendingKey()) || 'null');
     if (value && acceptedRpcs.has(value.rpc) && value.args?.p_request_id) {
+      if (value.rpc === 'set_shopping_done') {
+        // Upgrade outstanding checkbox write from v7 without changing its UUID.
+        checkboxQueue?.importLegacy(value.args);
+        sessionStorage.removeItem(pendingKey());
+        return;
+      }
       pending = value;
       if (value.rpc === 'add_shopping_items' || value.rpc === 'add_shopping_items_to_category') {
         $('new-items').value = value.args.p_titles.join('\n');
@@ -297,6 +336,7 @@ async function refresh() {
   } finally {
     if (epoch === generation) {
       loading = false; render();
+      checkboxQueue?.wake();
       if (refreshQueued) { refreshQueued = false; setTimeout(refresh, 300); }
     }
   }
@@ -308,14 +348,30 @@ async function refreshShoppingFast() {
   const epoch = generation, revision = shoppingRevision, listId = member.list_id;
   const rows = await pagedRead('shopping_items', listId);
   if (epoch !== generation || revision !== shoppingRevision || member?.list_id !== listId) return;
+  // Typical self-acknowledgement changes only row version. In that case the
+  // correct state is already painted; avoid a second full DOM reconstruction.
+  const visuallyChanged = rows.length !== items.length || rows.some((row, i) => {
+    const old = items[i];
+    return !old || row.id !== old.id || row.title !== old.title ||
+      row.category_id !== old.category_id || row.done !== old.done || row.done_by !== old.done_by;
+  });
   items = rows;
   fresh = true;
-  render();
+  if (visuallyChanged) renderShopping();
+  else status();
+}
+let shoppingReconcileTimer = null;
+function scheduleShoppingReconcile() {
+  if (shoppingReconcileTimer !== null) return;
+  shoppingReconcileTimer = setTimeout(() => {
+    shoppingReconcileTimer = null;
+    void refreshShoppingFast().catch(() => { /* Periodic refresh remains a fallback. */ });
+  }, 130);
 }
 function subscribe(listId) {
   const epoch = generation;
   channel = db.channel(`shopping:${listId}`)
-    .on('postgres_changes', { event:'*', schema:'public', table:'shopping_items', filter:`list_id=eq.${listId}` }, () => refresh())
+    .on('postgres_changes', { event:'*', schema:'public', table:'shopping_items', filter:`list_id=eq.${listId}` }, () => scheduleShoppingReconcile())
     .subscribe(state => {
       if (epoch !== generation) return;
       realtime = state === 'SUBSCRIBED';
@@ -338,38 +394,15 @@ async function sendPending() {
   if (!pending || busy || !fresh || !navigator.onLine || (isTaskPending() && !tasksFresh)) return;
   busy = true; status(); notice();
   const request = pending, isTask = isTaskPending();
-  const isShoppingStatus = request.rpc === 'set_shopping_done';
   try {
     const { error } = await db.rpc(request.rpc, request.args);
     if (error) throw error;
-    if (isShoppingStatus) {
-      // The server confirmed the atomic RPC. Commit the projected state now,
-      // before fetching anything else. The server version advances exactly once.
-      items = applyShoppingStatus(items, request.args.p_changes, request.args.p_done, user?.id, true);
-      shoppingRevision++;
-      optimisticShopping = null;
-    }
     savePending(null);
     if (request.rpc === 'add_shopping_items' || request.rpc === 'add_shopping_items_to_category') $('new-items').value = '';
     if (request.rpc === 'add_shopping_tasks') $('new-tasks').value = '';
     if (!isTask) { selection = false; selected.clear(); }
-    if (isShoppingStatus) {
-      // Keep the new visual state. Fetch canonical versions in the background,
-      // without blocking the next interaction or refreshing unrelated tables.
-      void refreshShoppingFast().catch(() => {
-        // Already committed server-side. The regular periodic/Realtime refresh
-        // will reconcile this state when the connection is available again.
-      });
-    } else await refresh();
+    await refresh();
   } catch (error) {
-    if (isShoppingStatus) {
-      // A failure (including an unknown network outcome) must not leave the
-      // unconfirmed optimistic appearance on screen. The request ID stays
-      // available for a safe retry if acknowledgement was lost.
-      optimisticShopping = null;
-      shoppingRevision++;
-      render();
-    }
     if (error.message?.includes('STALE_ITEMS') || error.message?.includes('STALE_TASK') || error.code === '40001') {
       savePending(null);
       if (!isTask) { selected.clear(); selection = false; }
@@ -387,20 +420,22 @@ async function sendPending() {
         ? 'Сервер не подтвердил удаление. Нажмите «Повторить удаление» в форме добавления — повтор безопасен.'
         : 'Сервер не подтвердил отправку. Нажмите «Повторить отправку». Если запрос уже дошёл, второй раз он не выполнится.');
     }
-  } finally { busy = false; render(); }
+  } finally { busy = false; render(); checkboxQueue?.wake(); }
 }
-async function setDone(rows, done) {
-  if (busy || pending || !fresh || !navigator.onLine) return;
+function setDone(rows, done) {
+  if (busy || pending || !fresh || !navigator.onLine || !checkboxQueue) return;
   if (!rows.length || rows.length > 50) { notice('Выберите от 1 до 50 товаров.'); return; }
   const args = makeStatusPayload(rows, done, crypto.randomUUID());
-  savePending({ rpc:'set_shopping_done', args });
-  shoppingRevision++;
-  optimisticShopping = { changes:args.p_changes, done };
-  // Render the product in «Куплено» (or restore it) BEFORE making the RPC.
+  // Save before paint; do not make a network call during the tap event.
+  // Batch completion needs one consolidated render, single-item completion
+  // takes the faster direct-DOM path.
+  const wasSelecting = selection;
   selection = false;
   selected.clear();
-  render();
-  await sendPending();
+  if (!checkboxQueue.enqueue(args)) {
+    selection = wasSelecting;
+    renderShopping();
+  }
 }
 async function setTaskDone(task) {
   if (busy || pending || !tasksFresh || !navigator.onLine) return;
@@ -410,11 +445,36 @@ async function setTaskDone(task) {
 async function setUser(nextUser) {
   if (user?.id === nextUser?.id) return;
   generation++; loading = false; refreshQueued = false;
+  checkboxQueue?.stop(); checkboxQueue = null;
+  if (shoppingReconcileTimer !== null) { clearTimeout(shoppingReconcileTimer); shoppingReconcileTimer = null; }
   if (channel) { db.removeChannel(channel); channel = null; }
   if (taskChannel) { db.removeChannel(taskChannel); taskChannel = null; }
   if (categoryChannel) { db.removeChannel(categoryChannel); categoryChannel = null; }
   user = nextUser; member = null; members = []; items = []; tasks = []; categories = []; pending = null; categoryDeletePending = null;
-  optimisticShopping = null; shoppingRevision++;
+  shoppingRevision++;
+  if (user) checkboxQueue = createCheckboxQueue({
+    read:() => localStorage.getItem(`pokupki-checkbox-queue:${url}:${user.id}`),
+    write:value => { try { localStorage.setItem(`pokupki-checkbox-queue:${url}:${user.id}`, value); } catch { /* Continue with in-memory queue. */ } },
+    send:args => db.rpc('set_shopping_done', args),
+    canSend:() => Boolean(user && member && fresh && navigator.onLine && !busy && !pending),
+    actor:() => user?.id,
+    onChange:(entry, phase) => {
+      shoppingRevision++;
+      if (phase === 'enqueue' && entry.args.p_changes.length === 1 && !selection) {
+        paintCheckboxImmediately(entry.args.p_changes[0].id);
+      } else if (phase === 'ack') {
+        // Only item versions changed. The displayed checkbox is already right.
+        status();
+      } else renderShopping();
+    },
+    onCommit:args => { items = applyShoppingStatus(items,args.p_changes,args.p_done,user.id,true); shoppingRevision++; },
+    onProblem:message => { notice(message); if (member && navigator.onLine) scheduleShoppingReconcile(); },
+    onDrain:() => {
+      if ($('notice').textContent.startsWith('Пока нет подтверждения')) notice();
+      if (member && navigator.onLine) scheduleShoppingReconcile();
+    },
+    schedule:callback => requestAnimationFrame(() => setTimeout(callback, 0)),
+  });
   selectedCategory = user ? restoreCategorySelection() : 'general';
   fresh = false; tasksFresh = false; categoriesFresh = false; tasksError = ''; categoriesError = ''; realtime = false;
   selected.clear(); selection = false;
@@ -748,7 +808,7 @@ $('select-mode').addEventListener('click', () => { selection = !selection; selec
 $('batch-done').addEventListener('click', () => setDone(items.filter(i => selected.has(i.id) && !i.done), true));
 for (const id of ['items','done-items']) $(id).addEventListener('click', event => {
   const button = event.target.closest('[data-id]'); if (!button || button.disabled) return;
-  const item = items.find(i => i.id === button.dataset.id); if (!item) return;
+  const item = selectedCategoryItems().find(i => i.id === button.dataset.id); if (!item) return;
   if (selection && !item.done) {
     if (selected.has(item.id)) selected.delete(item.id);
     else if (selected.size < 50) selected.add(item.id);
@@ -761,10 +821,10 @@ for (const id of ['vova-tasks','olya-tasks','done-tasks']) $(id).addEventListene
   const task = tasks.find(t => t.id === button.dataset.taskId);
   if (task) setTaskDone(task);
 });
-window.addEventListener('online', () => { if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); });
+window.addEventListener('online', () => { checkboxQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); });
 window.addEventListener('offline', () => { realtime = false; status(); });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); }
+  if (!document.hidden) { checkboxQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); }
 });
 setInterval(() => { if (!document.hidden && user && navigator.onLine) refresh(); }, 30000);
 if (db) {
