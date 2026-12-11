@@ -1,8 +1,9 @@
 import { enableShoppingPush, disableShoppingPush, pushSupportStatus } from './shopping-push-client.js';
 import { createClient } from '@supabase/supabase-js';
-import { parseItems, escapeHtml as esc, makeStatusPayload } from './domain.js';
+import { parseItems, parseCategoryName, escapeHtml as esc, makeStatusPayload } from './domain.js';
 import { configError } from './config.js';
 import { createSessionRecovery } from './session-recovery.js';
+import { getSwipeProgress, getPageOpacities, swipeShouldSwitch, preferredTaskOwner } from './swipe-pages.js';
 import './style.css';
 
 const $ = id => document.getElementById(id);
@@ -21,18 +22,58 @@ const db = configured ? createClient(url, key, {
   } }
 }) : null;
 
-let user = null, member = null, members = [], items = [], tasks = [];
-let channel = null, taskChannel = null;
-let busy = false, loading = false, fresh = false, tasksFresh = false, realtime = false, selection = false;
-let tasksError = '', selected = new Set(), pending = null, generation = 0, refreshQueued = false;
+let user = null, member = null, members = [], items = [], tasks = [], categories = [];
+let channel = null, taskChannel = null, categoryChannel = null;
+let busy = false, loading = false, fresh = false, tasksFresh = false, categoriesFresh = false, realtime = false, selection = false;
+let tasksError = '', categoriesError = '', selected = new Set(), pending = null, generation = 0, refreshQueued = false;
 let authPhase = 'restoring', authRecovery = null;
-let activePage = 'buy';
+let activePage = 'buy', selectedCategory = 'general', categoryCreatePending = null;
 
 function notice(message = '') { $('notice').textContent = message; $('notice').hidden = !message; }
 function isTaskPending() { return Boolean(pending && ['add_shopping_tasks','set_shopping_task_done'].includes(pending.rpc)); }
 function isBuyPending() { return Boolean(pending && !isTaskPending()); }
 function memberId(name) { return members.find(m => m.display_name?.toLowerCase() === name.toLowerCase())?.user_id || ''; }
 function author(id) { return members.find(m => m.user_id === id)?.display_name || 'Участник'; }
+function selectedCategoryItems() {
+  return items.filter(item => selectedCategory === 'general'
+    ? item.category_id == null : item.category_id === selectedCategory);
+}
+function categoryStorageKey() { return `pokupki-category:${url}:${user?.id}`; }
+function restoreCategorySelection() {
+  try { return localStorage.getItem(categoryStorageKey()) || 'general'; }
+  catch { return 'general'; }
+}
+function saveCategorySelection() {
+  try { localStorage.setItem(categoryStorageKey(), selectedCategory); }
+  catch { /* Optional local preference. */ }
+}
+function renderCategories() {
+  const rail = $('category-strip');
+  const previousScroll = rail.scrollLeft;
+  const sortedCategories = [...categories].sort((a,b) => (a.sort_order ?? 100) - (b.sort_order ?? 100) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+  const allCategories = [{ id: 'general', name: 'Общие' }, ...sortedCategories];
+  rail.innerHTML = allCategories.map(category => `<button type="button" class="category-chip ${category.id === selectedCategory ? 'active' : ''}" data-category="${esc(category.id)}" role="tab" aria-selected="${category.id === selectedCategory}" aria-label="Список ${esc(category.name)}">${esc(category.name)}</button>`).join('') + '<button id="category-add" class="category-add" type="button" aria-label="Добавить категорию">＋</button>';
+  rail.scrollLeft = previousScroll;
+  $('categories-error').textContent = categoriesError;
+  $('categories-error').hidden = !categoriesError;
+}
+function selectCategory(id) {
+  if (id !== 'general' && !categories.some(c => c.id === id)) return;
+  selectedCategory = id;
+  saveCategorySelection();
+  selection = false;
+  selected.clear();
+  render();
+  requestAnimationFrame(() => {
+    const rail = $('category-strip');
+    const chip = rail.querySelector('.category-chip.active');
+    if (!chip) return;
+    if (chip.offsetLeft < rail.scrollLeft) rail.scrollTo({ left:chip.offsetLeft, behavior:'smooth' });
+    else if (chip.offsetLeft + chip.offsetWidth > rail.scrollLeft + rail.clientWidth)
+      rail.scrollTo({ left:chip.offsetLeft + chip.offsetWidth - rail.clientWidth + 8, behavior:'smooth' });
+  });
+}
+
 
 function status() {
   const offline = !navigator.onLine;
@@ -45,7 +86,7 @@ function status() {
   $('status').textContent = message;
   $('status').hidden = !message;
   $('status').dataset.state = message ? 'offline' : '';
-  const buyLocked = !user || !member || busy || !fresh || offline;
+  const buyLocked = !user || !member || busy || !fresh || offline || (selectedCategory !== 'general' && !categoriesFresh);
   const taskLocked = !user || !member || busy || !tasksFresh || offline;
   $('add').disabled = buyLocked || (Boolean(pending) && isTaskPending());
   $('add').textContent = busy ? 'Сохраняем…' : isBuyPending() ? 'Повторить отправку' : '＋ Добавить';
@@ -57,6 +98,9 @@ function status() {
   $('new-tasks').required = !isTaskPending();
   $('task-assignee').disabled = taskLocked || Boolean(pending);
   $('logout').disabled = busy;
+  const addCategory = $('category-add');
+  if (addCategory) addCategory.disabled = !user || busy || Boolean(pending) || offline || !categoriesFresh;
+  document.querySelectorAll('.category-chip').forEach(el => { el.disabled = busy || Boolean(pending); });
   $('batch-done').disabled = buyLocked || !selected.size || selected.size > 50 || Boolean(pending);
   $('select-mode').disabled = buyLocked || Boolean(pending);
   document.querySelectorAll('.buy-item').forEach(el => { el.disabled = buyLocked || Boolean(pending); });
@@ -70,6 +114,16 @@ function itemMarkup(item) {
 function taskMarkup(task) {
   return `<button type="button" class="item task-item ${task.done ? 'done' : ''}" data-task-id="${esc(task.id)}" aria-label="${esc((task.done ? 'Вернуть задачу: ' : 'Выполнено: ') + task.title)}" aria-pressed="${task.done}"><span class="check" aria-hidden="true">${task.done ? '✓' : ''}</span><span class="item-text"><span class="item-name">${esc(task.title)}</span><span class="item-author">Добавил${author(task.created_by) === 'Оля' ? 'а' : ''}: ${esc(author(task.created_by))}${task.done ? ' · выполнил' + (author(task.done_by) === 'Оля' ? 'а' : '') + ': ' + esc(author(task.done_by)) : ''}</span></span></button>`;
 }
+// Only change presentation order. The assignee, list, database rows and permissions stay intact.
+function showOwnTasksFirst() {
+  const owner = preferredTaskOwner(member?.display_name);
+  if (!owner) return;
+  const first = $('tasks-page').querySelector(`[data-person="${owner}"]`);
+  const second = $('tasks-page').querySelector(`[data-person="${owner === 'Оля' ? 'Вова' : 'Оля'}"]`);
+  if (first && second && first.parentElement === second.parentElement && first.nextElementSibling !== second) {
+    first.parentElement.insertBefore(first, second);
+  }
+}
 function fillAssignees() {
   const control = $('task-assignee');
   const old = control.value;
@@ -78,10 +132,12 @@ function fillAssignees() {
   control.value = choices.some(m => m.user_id === old) ? old : member?.user_id || choices[0]?.user_id || '';
 }
 function render() {
-  const active = items.filter(i => !i.done), done = items.filter(i => i.done);
+  const visibleItems = selectedCategoryItems();
+  const active = visibleItems.filter(i => !i.done), done = visibleItems.filter(i => i.done);
   selected = new Set([...selected].filter(id => active.some(i => i.id === id)));
   $('count').textContent = active.length;
   $('done-count').textContent = done.length;
+  renderCategories();
   $('items').innerHTML = !member ? '<div class="loading">Проверяем доступ…</div>' : active.length
     ? active.map(itemMarkup).join('')
     : '<div class="empty"><strong>Всё под рукой</strong><p>Добавьте то, что нужно купить.</p></div>';
@@ -109,7 +165,7 @@ function render() {
 }
 
 const pendingKey = () => `pokupki-pending:${url}:${user?.id}`;
-const acceptedRpcs = new Set(['add_shopping_items','set_shopping_done','add_shopping_tasks','set_shopping_task_done']);
+const acceptedRpcs = new Set(['add_shopping_items','add_shopping_items_to_category','set_shopping_done','add_shopping_tasks','set_shopping_task_done']);
 function savePending(value) {
   pending = value;
   try { if (value) sessionStorage.setItem(pendingKey(), JSON.stringify(value)); else sessionStorage.removeItem(pendingKey()); }
@@ -120,7 +176,10 @@ function restorePending() {
     const value = JSON.parse(sessionStorage.getItem(pendingKey()) || 'null');
     if (value && acceptedRpcs.has(value.rpc) && value.args?.p_request_id) {
       pending = value;
-      if (value.rpc === 'add_shopping_items') $('new-items').value = value.args.p_titles.join('\n');
+      if (value.rpc === 'add_shopping_items' || value.rpc === 'add_shopping_items_to_category') {
+        $('new-items').value = value.args.p_titles.join('\n');
+        selectedCategory = value.rpc === 'add_shopping_items_to_category' ? value.args.p_category_id : 'general';
+      }
       if (value.rpc === 'add_shopping_tasks') {
         $('new-tasks').value = value.args.p_titles.join('\n');
         activatePage('tasks');
@@ -155,6 +214,23 @@ async function refresh() {
     if (epoch !== generation) return;
     const wasDifferent = member?.list_id !== own.list_id;
     members = roster; member = own; items = rows; fresh = true;
+    showOwnTasksFirst();
+    try {
+      const categoryRows = await pagedRead('shopping_categories', own.list_id);
+      if (epoch !== generation) return;
+      categories = categoryRows; categoriesFresh = true; categoriesError = '';
+      if (selectedCategory !== 'general' && !categories.some(c => c.id === selectedCategory)) {
+        selectedCategory = 'general'; saveCategorySelection();
+      }
+      if (!categoryChannel) subscribeCategories(own.list_id);
+    } catch (error) {
+      if (epoch !== generation) return;
+      categoriesFresh = false;
+      categoriesError = error.code === '42P01' || error.code === 'PGRST205' || /shopping_categories/.test(error.message || '')
+        ? 'Для категорий сначала нужно применить supabase/003_categories.sql. Общие покупки продолжают работать.'
+        : 'Категории сейчас недоступны. Потяните экран вниз, чтобы повторить.';
+      // Preserve the last successfully loaded categories; no destructive fallback.
+    }
     if (wasDifferent) fillAssignees();
     if (pending?.rpc === 'add_shopping_tasks') $('task-assignee').value = pending.args.p_assignee;
     if (!pending) notice();
@@ -197,6 +273,12 @@ function subscribe(listId) {
       if (realtime) refresh();
     });
 }
+function subscribeCategories(listId) {
+  const epoch = generation;
+  categoryChannel = db.channel(`categories:${listId}`)
+    .on('postgres_changes', { event:'*', schema:'public', table:'shopping_categories', filter:`list_id=eq.${listId}` }, () => refresh())
+    .subscribe(state => { if (epoch === generation && state === 'SUBSCRIBED') refresh(); });
+}
 function subscribeTasks(listId) {
   const epoch = generation;
   taskChannel = db.channel(`tasks:${listId}`)
@@ -211,7 +293,7 @@ async function sendPending() {
     const { error } = await db.rpc(request.rpc, request.args);
     if (error) throw error;
     savePending(null);
-    if (request.rpc === 'add_shopping_items') $('new-items').value = '';
+    if (request.rpc === 'add_shopping_items' || request.rpc === 'add_shopping_items_to_category') $('new-items').value = '';
     if (request.rpc === 'add_shopping_tasks') $('new-tasks').value = '';
     if (!isTask) { selection = false; selected.clear(); }
     await refresh();
@@ -250,11 +332,13 @@ async function setUser(nextUser) {
   generation++; loading = false; refreshQueued = false;
   if (channel) { db.removeChannel(channel); channel = null; }
   if (taskChannel) { db.removeChannel(taskChannel); taskChannel = null; }
-  user = nextUser; member = null; members = []; items = []; tasks = []; pending = null;
-  fresh = false; tasksFresh = false; tasksError = ''; realtime = false;
+  if (categoryChannel) { db.removeChannel(categoryChannel); categoryChannel = null; }
+  user = nextUser; member = null; members = []; items = []; tasks = []; categories = []; pending = null;
+  selectedCategory = user ? restoreCategorySelection() : 'general';
+  fresh = false; tasksFresh = false; categoriesFresh = false; tasksError = ''; categoriesError = ''; realtime = false;
   selected.clear(); selection = false;
   $('new-items').value = ''; $('new-tasks').value = ''; $('task-assignee').innerHTML = '';
-  notice(); $('shopping').hidden = !user;
+  notice(); $('shopping').hidden = !user; $('top-header').hidden = Boolean(user);
   activatePage('buy'); render();
   if (user) { restorePending(); await refresh(); }
 }
@@ -272,17 +356,24 @@ function schedulePageHeight() {
   heightQueued = true;
   requestAnimationFrame(() => { heightQueued = false; adjustPageHeight(); });
 }
-function movePages(offset = 0, animate = true) {
-  const track = $('pages-track');
-  const width = $('pages-viewport').clientWidth;
-  track.style.transition = animate ? '' : 'none';
-  track.style.transform = `translate3d(${-(activePage === 'tasks' ? width : 0) + offset}px,0,0)`;
+// Two stacked surfaces crossfade. Unlike a side-by-side slide, no hard edge or
+// half-visible second column can appear while a finger moves across the screen.
+function fadePages(progress, animate = true) {
+  const t = Math.max(0, Math.min(1, progress));
+  const opacities = getPageOpacities(t);
+  for (const [page, opacity] of [['buy-page', opacities.buy], ['tasks-page', opacities.tasks]]) {
+    const el = $(page);
+    el.style.transition = animate ? '' : 'none';
+    el.style.opacity = String(opacity);
+  }
 }
 function activatePage(page) {
   if (!['buy','tasks'].includes(page)) return;
   activePage = page;
   $('buy-page').inert = page !== 'buy';
   $('tasks-page').inert = page !== 'tasks';
+  $('buy-page').style.pointerEvents = page === 'buy' ? '' : 'none';
+  $('tasks-page').style.pointerEvents = page === 'tasks' ? '' : 'none';
   for (const [name, key] of [['buy','buy'],['tasks','tasks']]) {
     const dot = $(`dot-${key}`);
     dot.classList.toggle('active', page === name);
@@ -291,12 +382,12 @@ function activatePage(page) {
   }
   document.querySelector('.swipe-hint').textContent = page === 'buy'
     ? 'Смахните влево, чтобы открыть дела' : 'Смахните вправо, чтобы открыть покупки';
-  movePages(); schedulePageHeight(); status();
+  fadePages(page === 'tasks' ? 1 : 0); schedulePageHeight(); status();
 }
 $('dot-buy').addEventListener('click', () => activatePage('buy'));
 $('dot-tasks').addEventListener('click', () => activatePage('tasks'));
 $('pages-viewport').addEventListener('touchstart', event => {
-  if (event.touches.length !== 1) return;
+  if (event.touches.length !== 1 || event.target.closest('.category-strip')) { pageDrag = null; return; }
   const t = event.touches[0];
   pageDrag = { x:t.clientX, y:t.clientY, dx:0, started:Date.now(), horizontal:false };
 }, { passive:true });
@@ -306,24 +397,22 @@ $('pages-viewport').addEventListener('touchmove', event => {
   if (!pageDrag.horizontal && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)*1.25) pageDrag.horizontal = true;
   if (!pageDrag.horizontal) return;
   event.preventDefault();
-  const atEdge = (activePage === 'buy' && dx>0) || (activePage === 'tasks' && dx<0);
-  const drag = atEdge ? dx*0.18 : dx;
   pageDrag.dx = dx;
-  movePages(drag, false);
+  fadePages(getSwipeProgress(activePage, dx, $('pages-viewport').clientWidth), false);
 }, { passive:false });
-function finishPageDrag() {
+function finishPageDrag(cancel = false) {
   if (!pageDrag) return;
   const { horizontal, dx, started } = pageDrag;
   pageDrag = null;
-  if (horizontal && (Math.abs(dx) > $('pages-viewport').clientWidth*0.19 || (Math.abs(dx)>50 && Date.now()-started<350))) {
-    if (dx<0 && activePage==='buy') activatePage('tasks');
-    else if (dx>0 && activePage==='tasks') activatePage('buy');
-    else movePages();
-  } else movePages();
+  if (!cancel && horizontal && swipeShouldSwitch(activePage, dx, $('pages-viewport').clientWidth, Date.now()-started)) {
+    activatePage(activePage === 'buy' ? 'tasks' : 'buy');
+  } else {
+    fadePages(activePage === 'tasks' ? 1 : 0);
+  }
 }
-$('pages-viewport').addEventListener('touchend', finishPageDrag, { passive:true });
-$('pages-viewport').addEventListener('touchcancel', finishPageDrag, { passive:true });
-window.addEventListener('resize', () => { movePages(); schedulePageHeight(); });
+$('pages-viewport').addEventListener('touchend', () => finishPageDrag(), { passive:true });
+$('pages-viewport').addEventListener('touchcancel', () => finishPageDrag(true), { passive:true });
+window.addEventListener('resize', schedulePageHeight);
 if ('ResizeObserver' in window) {
   new ResizeObserver(schedulePageHeight).observe($('buy-page'));
   new ResizeObserver(schedulePageHeight).observe($('tasks-page'));
@@ -339,7 +428,7 @@ function resetPull() {
 }
 document.addEventListener('touchstart', event => {
   if (event.touches.length!==1 || !user || $('shopping').hidden || loading || busy || window.scrollY>5) { pull=null; return; }
-  if (event.target.closest('input,textarea,select,summary') || event.target.closest('button:not(.item)')) { pull=null; return; }
+  if (event.target.closest('input,textarea,select,summary,.category-strip') || event.target.closest('button:not(.item)')) { pull=null; return; }
   const t=event.touches[0]; pull={ x:t.clientX, y:t.clientY, distance:0 };
 }, { passive:true });
 document.addEventListener('touchmove', event => {
@@ -410,9 +499,79 @@ $('add-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (busy || !fresh || !navigator.onLine || !member || isTaskPending()) return;
   if (pending) { await sendPending(); return; }
-  try { savePending({ rpc:'add_shopping_items', args:{ p_request_id:crypto.randomUUID(), p_titles:parseItems($('new-items').value) } }); }
+  try {
+    const titles = parseItems($('new-items').value);
+    savePending(selectedCategory === 'general'
+      ? { rpc:'add_shopping_items', args:{ p_request_id:crypto.randomUUID(), p_titles:titles } }
+      : { rpc:'add_shopping_items_to_category', args:{ p_request_id:crypto.randomUUID(), p_titles:titles, p_category_id:selectedCategory } });
+  }
   catch (error) { notice(error.message); return; }
   await sendPending();
+});
+// The category rail is a real horizontal scroller, not a page-swipe surface.
+$('category-strip').addEventListener('click', event => {
+  const chip = event.target.closest('[data-category]');
+  if (chip) { if (!busy && !pending) selectCategory(chip.dataset.category); return; }
+  if (!event.target.closest('#category-add')) return;
+  if (!user || busy || pending || !navigator.onLine || !categoriesFresh) return;
+  $('category-name').value = '';
+  $('category-dialog-error').textContent = '';
+  $('category-dialog-error').hidden = true;
+  categoryCreatePending = null;
+  $('category-dialog').showModal();
+  $('category-name').focus();
+});
+$('category-cancel').addEventListener('click', () => { if (!busy) $('category-dialog').close(); });
+$('category-name').addEventListener('input', () => { categoryCreatePending = null; });
+$('category-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (busy || !user || !member || !navigator.onLine || !categoriesFresh) return;
+  const errorEl = $('category-dialog-error');
+  let name;
+  try { name = parseCategoryName($('category-name').value); }
+  catch (error) { errorEl.textContent = error.message; errorEl.hidden = false; return; }
+  const existing = categories.find(c => c.name.toLocaleLowerCase('ru') === name.toLocaleLowerCase('ru'));
+  if (existing) { $('category-dialog').close(); selectCategory(existing.id); return; }
+  if (categoryCreatePending?.name !== name) categoryCreatePending = { id:crypto.randomUUID(), name };
+  busy = true;
+  $('category-save').disabled = $('category-cancel').disabled = true;
+  $('category-save').textContent = 'Создаём…';
+  errorEl.hidden = true;
+  status();
+  try {
+    const { error } = await db.rpc('create_shopping_category', {
+      p_request_id:categoryCreatePending.id, p_name:name
+    });
+    if (error) throw error;
+    const createdId = categoryCreatePending.id;
+    categoryCreatePending = null;
+    $('category-dialog').close();
+    // Set selected ID before the refresh; it will be validated against server data.
+    selectedCategory = createdId; saveCategorySelection();
+    await refresh();
+    selectCategory(createdId);
+  } catch (error) {
+    if (error.code === '23505') {
+      await refresh();
+      const matched = categories.find(c => c.name.toLocaleLowerCase('ru') === name.toLocaleLowerCase('ru'));
+      if (matched) { categoryCreatePending = null; $('category-dialog').close(); selectCategory(matched.id); }
+      else { errorEl.textContent = 'Такая категория уже есть. Потяните вниз для обновления.'; errorEl.hidden = false; }
+    } else if (['22023','42501','42883','PGRST202'].includes(error.code)) {
+      categoryCreatePending = null;
+      errorEl.textContent = ['42883','PGRST202'].includes(error.code)
+        ? 'Сначала примените supabase/003_categories.sql в Supabase.'
+        : 'Не удалось создать категорию. Проверьте название и доступ.';
+      errorEl.hidden = false;
+    } else {
+      errorEl.textContent = 'Сервер не подтвердил создание. Нажмите «Создать» ещё раз — повтор не создаст дубликат.';
+      errorEl.hidden = false;
+    }
+  } finally {
+    busy = false;
+    $('category-save').disabled = $('category-cancel').disabled = false;
+    $('category-save').textContent = 'Создать';
+    status();
+  }
 });
 $('task-form').addEventListener('submit', async event => {
   event.preventDefault();

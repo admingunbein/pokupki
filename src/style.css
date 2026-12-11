@@ -61,3 +61,48 @@
 .page-indicators{gap:0;margin:6px 0 0}
 
 .page-dot.active{transform:none}
+
+/* v4: approved shopping-list appearance and a single horizontally swipeable
+   category rail. Do not mix category scrolling with the main page swipe. */
+#shopping .page-indicators{margin:0 0 8px;gap:0;justify-content:center}
+#shopping .page-heading{padding:0 0 23px}
+#shopping .page-heading h1{font-size:clamp(32px,8.2vw,40px);font-weight:780;line-height:1.15;letter-spacing:-1.3px}
+#shopping .buy-page .page-heading h1{color:#102138}
+#shopping .tasks-page .page-heading h1{color:#754589}
+.visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.category-section{margin:0 0 24px}
+.category-heading{font-size:19px;color:#535d6f;margin:0 0 13px;font-weight:720;letter-spacing:-.3px}
+.category-strip{display:flex;align-items:center;flex-wrap:nowrap;gap:8px;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;-ms-overflow-style:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x;padding:1px 3px 7px 1px;scroll-snap-type:x proximity}
+.category-strip::-webkit-scrollbar{display:none}
+.category-chip,.category-add{flex:0 0 auto;white-space:nowrap;min-height:44px;border:1px solid #e1e6f0;border-radius:999px;background:#e6ecf8;color:#193049;font-weight:630;font-size:15px;line-height:1.15;padding:11px 18px;scroll-snap-align:start;touch-action:pan-x}
+.category-chip.active{background:#205990;color:white;border-color:#205990}
+.category-chip:focus-visible,.category-add:focus-visible{outline:2px solid #4382c9;outline-offset:2px}
+.category-add{min-width:44px;padding:8px 13px;font-size:27px;font-weight:400;line-height:1;color:#205990;background:#e5eaf7}
+.categories-error{border:1px solid #e0b486;background:#fff2e4;color:#814312;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.4;margin:8px 0 0}
+.buy-page .items{background:#fff;border:1px solid #dfe4ec;border-radius:17px;box-shadow:0 1px 1px #18263c08}
+.buy-page .item{background:#fff;border-color:#e1e5eb;min-height:72px;padding:17px 17px}
+.buy-page .item-name{color:#15243b;font-weight:600}
+.buy-page .item-author{color:#6d788a}
+.buy-page .item.selected{background:#f1f6ff}
+.buy-page .toolbar{margin:0 0 9px}
+.buy-page .composer{margin-top:24px}
+.buy-page .composer label{font-size:19px;color:#182a42;font-weight:700}
+.buy-page .composer textarea{border-radius:13px;background:#fff}
+#shopping .swipe-hint{margin:6px 0 8px}
+.category-dialog{width:min(420px,calc(100vw - 32px));border:0;border-radius:20px;box-shadow:0 22px 70px #15243b44;padding:23px;background:#fff;color:#15243b}
+.category-dialog::backdrop{background:#14213970}
+.category-dialog h2{font-size:23px;line-height:1.2;margin:0 0 9px;letter-spacing:-.5px}
+.category-dialog p{font-size:14px;color:#69758a;margin:0 0 15px}
+.category-dialog label{margin:0 0 9px}
+.category-dialog .category-dialog-error{color:#8f2f25;font-weight:550;margin:12px 0 0}
+.category-dialog-buttons{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-top:18px}
+.category-dialog-buttons .primary{min-width:110px}
+@media (max-width:380px){.category-chip{padding-inline:15px;font-size:14px}.category-section{margin-bottom:20px}.category-heading{font-size:18px}}
+
+/* v5: the pages occupy the SAME position and crossfade; there is no split seam.
+   Opacity tracks the finger during the swipe. The final state is animated. */
+.pages-track{display:block;position:relative;width:100%;height:100%;transform:none;transition:none;will-change:auto}
+.swipe-page{position:absolute;inset:0 auto auto 0;width:100%;min-width:0;flex:none;transition:opacity .28s cubic-bezier(.22,.8,.25,1);will-change:opacity}
+.buy-page{opacity:1;z-index:1}
+.tasks-page{opacity:0;z-index:2;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.swipe-page{transition:none!important}}

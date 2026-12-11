@@ -18,7 +18,7 @@ test('refresh button and always-on success status are removed', () => {
 test('account greeting removed; notification panel moved to setup/help near installation', () => {
   assert.doesNotMatch(html,/id="greeting"|Вы вошли как/);
   assert.ok(html.indexOf('id="help-area"') < html.indexOf('<summary>Уведомления</summary>'));
-  assert.ok(html.indexOf('</section>\n\n    <div id="help-area"') !== -1);
+  assert.ok(html.indexOf('id="help-area"') > html.indexOf('id="category-dialog"'));
   assert.match(originalSw,/importScripts\('\.\/push-sw-events\.js'\)/);
 });
 test('task assignment and separate lists for Vova and Olya', () => {
