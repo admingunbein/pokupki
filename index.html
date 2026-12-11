@@ -15,7 +15,7 @@
 </head>
 <body>
   <main class="app">
-    <header class="header"><a class="brand" href="./" aria-label="Покупки, главная"><span class="brand-mark" aria-hidden="true">✓</span> покупки</a><span class="family">Вова и Оля</span></header>
+    <header id="top-header" class="header"><a class="brand" href="./" aria-label="Покупки, главная"><span class="brand-mark" aria-hidden="true">✓</span> покупки</a><span class="family">Вова и Оля</span></header>
     <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <div id="notice" class="notice" role="alert" hidden></div>
     <section id="setup" class="panel" hidden>
@@ -42,16 +42,28 @@
 
     <section id="shopping" hidden>
       <div id="pull-indicator" class="pull-indicator" role="status" aria-live="polite" hidden>Потяните вниз, чтобы обновить</div>
+      <div class="page-indicators" role="group" aria-label="Переключить списки">
+        <button id="dot-buy" class="page-dot active" aria-label="Что купить" aria-current="page" type="button"></button>
+        <button id="dot-tasks" class="page-dot" aria-label="Что сделать" type="button"></button>
+      </div>
       <div id="pages-viewport" class="pages-viewport" aria-label="Покупки и дела">
         <div id="pages-track" class="pages-track">
           <section id="buy-page" class="swipe-page buy-page" aria-label="Что купить">
-            <div class="page-heading"><h1>Что купить <span id="count" class="count">0</span></h1></div>
+            <div class="page-heading"><h1>Что купить <span id="count" class="count visually-hidden">0</span></h1></div>
+            <section class="category-section" aria-labelledby="category-label">
+              <h2 id="category-label" class="category-heading">Категории</h2>
+              <div id="category-strip" class="category-strip" role="tablist" aria-label="Категории покупок">
+                <button type="button" class="category-chip active" role="tab" aria-selected="true" data-category="general">Общие</button>
+                <button id="category-add" type="button" class="category-add" aria-label="Добавить категорию">＋</button>
+              </div>
+              <p id="categories-error" class="categories-error" role="alert" hidden></p>
+            </section>
             <div class="toolbar"><button id="select-mode" class="text-button">Вычеркнуть несколько</button></div>
             <div id="batch-bar" class="batch-bar" hidden><span id="selected-count">Выберите товары</span><button id="batch-done" class="primary">Куплено</button></div>
             <div id="items" class="items" aria-label="Список покупок"></div>
             <details id="completed"><summary>Куплено <span id="done-count">0</span></summary><p class="hint">Нажмите на товар, чтобы вернуть его в список.</p><div id="done-items" class="items"></div></details>
             <form id="add-form" class="composer">
-              <label for="new-items">Добавить покупку</label>
+              <label for="new-items">Добавить в список</label>
               <textarea id="new-items" rows="3" maxlength="6000" placeholder="Молоко 2 л, хлеб, яблоки 1 кг" required aria-describedby="add-hint"></textarea>
               <div class="composer-bottom"><span id="add-hint" class="hint">Через запятую<br>или с новой строки</span><button id="add" class="primary" type="submit">＋ Добавить</button></div>
             </form>
@@ -78,14 +90,24 @@
           </section>
         </div>
       </div>
-      <div class="page-indicators" role="group" aria-label="Переключить списки">
-        <button id="dot-buy" class="page-dot active" aria-label="Что купить" aria-current="page" type="button"></button>
-        <button id="dot-tasks" class="page-dot" aria-label="Что сделать" type="button"></button>
-      </div>
       <p class="swipe-hint">Смахните влево, чтобы открыть дела</p>
       <div class="account-actions"><button id="logout" class="text-button muted">Выйти из аккаунта</button></div>
       <p class="footer-note">Списки общие для Вовы и Оли. Изменения хранятся в облаке.</p>
     </section>
+
+    <dialog id="category-dialog" class="category-dialog" aria-labelledby="category-dialog-title">
+      <form id="category-form">
+        <h2 id="category-dialog-title">Новая категория</h2>
+        <p>Категория будет видна и Вове, и Оле.</p>
+        <label for="category-name">Название</label>
+        <input id="category-name" type="text" maxlength="36" placeholder="Например: Дача" required autocomplete="off">
+        <p id="category-dialog-error" class="category-dialog-error" role="alert" hidden></p>
+        <div class="category-dialog-buttons">
+          <button type="button" id="category-cancel" class="text-button">Отмена</button>
+          <button id="category-save" type="submit" class="primary">Создать</button>
+        </div>
+      </form>
+    </dialog>
 
     <div id="help-area">
       <details class="install"><summary>Как установить на iPhone</summary><p>Откройте ссылку в Safari → «Поделиться» → «На экран “Домой”» → «Добавить». Каждый входит под своим email только при первом запуске.</p></details>
