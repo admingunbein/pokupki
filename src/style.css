@@ -171,3 +171,6 @@
   margin-right:6px;
 }
 #shopping .buy-page .item-category-label::after{content:'·';margin-left:7px;color:#748195}
+
+/* v7.1: eliminate legacy touch click delay and unnecessary tap flash. */
+#shopping .buy-item{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
