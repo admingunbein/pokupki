@@ -1,3 +1,4 @@
+import { readCompletedPurchaseCount, advanceCompletedPurchaseCount } from './celebration-progress.js';
 import { enableShoppingPush, disableShoppingPush, pushSupportStatus } from './shopping-push-client.js';
 import { createClient } from '@supabase/supabase-js';
 import { parseItems, parseCategoryName, escapeHtml as esc, makeStatusPayload } from './domain.js';
@@ -42,6 +43,98 @@ let checkboxQueue = null, shoppingRevision = 0;
 let taskQueue = null, taskRevision = 0, taskReconcileTimer = null;
 let offlineAddQueue = null, offlineSnapshotAvailable = false;
 let pickupQueue = null, pickupIds = new Set(), pickupRevision = 0, pickupFresh = false, pickupError = '', pickupReconcileTimer = null;
+
+let celebrationTimer = null, celebrationFallbackCount = 0;
+
+let stickerFetch = null;
+const stickerKey = id => `pokupki-private-sticker-v1:${url}:${id}`;
+function clearPrivateSticker(userId) {
+  stickerFetch = null;
+  const image = $('celebration-sticker');
+  image.hidden = true;
+  image.removeAttribute('src');
+  if (userId) try { localStorage.removeItem(stickerKey(userId)); } catch {}
+}
+function restorePrivateSticker() {
+  if (!user || !member) return;
+  let cached;
+  try { cached = localStorage.getItem(stickerKey(user.id)); } catch {}
+  if (cached?.startsWith('data:image/webp;base64,')) {
+    const image = $('celebration-sticker');
+    image.src = cached;
+    image.hidden = false;
+  }
+}
+function loadPrivateSticker() {
+  if (!user || !member || !navigator.onLine || stickerFetch || $('celebration-sticker').hasAttribute('src')) return;
+  const id = user.id, epoch = generation;
+  const request = (async () => {
+    const { data, error } = await db.storage.from('shopping-stickers').download('olya-sticker.webp', {}, {cache:'no-store'});
+    if (error || !data || data.size > 300000) return;
+    const sticker = new Blob([data], {type:'image/webp'});
+    const content = await new Promise((resolve,reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(sticker);
+    });
+    if (generation !== epoch || user?.id !== id || !member) return;
+    const image = $('celebration-sticker');
+    image.src = content;
+    image.hidden = false;
+    try { localStorage.setItem(stickerKey(id), content); } catch {}
+  })().catch(() => {});
+  stickerFetch = request;
+  void request.finally(() => { if (stickerFetch === request) stickerFetch = null; });
+}
+
+function stopPurchaseCelebration() {
+  if (celebrationTimer !== null) { clearTimeout(celebrationTimer); celebrationTimer = null; }
+  const layer = $('purchase-celebration');
+  if (!layer) return;
+  layer.classList.remove('playing');
+  layer.hidden = true;
+  $('celebration-hearts').replaceChildren();
+}
+function showPurchaseCelebration() {
+  stopPurchaseCelebration();
+  const layer = $('purchase-celebration');
+  const hearts = $('celebration-hearts');
+  if (!layer || !hearts) return;
+  const fragment = document.createDocumentFragment();
+  const colors = ['#fa5175','#e83d65','#ff7e9f','#ffb1c0','#f26a86','#d8549f'];
+  for (let i = 0; i < 50; i++) {
+    const heart = document.createElement('span');
+    heart.className = 'celebration-heart';
+    heart.textContent = '♥';
+    heart.style.setProperty('--left', `${((i + Math.random()) / 50) * 100}%`);
+    heart.style.setProperty('--delay', `${(Math.random() * 1.65).toFixed(2)}s`);
+    heart.style.setProperty('--duration', `${(2.4 + Math.random() * 0.6).toFixed(2)}s`);
+    heart.style.setProperty('--size', `${Math.round(13 + Math.random() * 19)}px`);
+    heart.style.setProperty('--drift', `${Math.round((Math.random() - .5) * 115)}px`);
+    heart.style.setProperty('--spin', `${Math.round((Math.random() - .5) * 550)}deg`);
+    heart.style.setProperty('--heart-color', colors[i % colors.length]);
+    fragment.append(heart);
+  }
+  hearts.append(fragment);
+  layer.hidden = false;
+  // Replaying on the tenth purchase must restart both the sticker and hearts.
+  void layer.offsetWidth;
+  layer.classList.add('playing');
+  celebrationTimer = setTimeout(stopPurchaseCelebration, 4900);
+}
+function noteCheckedPurchases(count) {
+  if (!user || !member || count <= 0) return;
+  const storageKey = `pokupki-celebration-v1:${url}:${member.list_id}:${user.id}`;
+  let previous = celebrationFallbackCount;
+  try { previous = readCompletedPurchaseCount(localStorage.getItem(storageKey)); }
+  catch { /* Continue without storage; do not interrupt a purchase. */ }
+  const result = advanceCompletedPurchaseCount(previous, count);
+  celebrationFallbackCount = result.total;
+  try { localStorage.setItem(storageKey, String(result.total)); }
+  catch { /* Animation is optional; the shopping request was saved separately. */ }
+  if (result.celebrate) showPurchaseCelebration();
+}
 
 function notice(message = '') { $('notice').textContent = message; $('notice').hidden = !message; }
 const offlineKey = id => `pokupki-offline-v1:${url}:${id}`;
@@ -397,6 +490,7 @@ async function refresh() {
     if (!own) {
       member = null; members = []; items = []; tasks = []; categories = [];
       pickupIds = new Set(); pickupFresh = false;
+      stopPurchaseCelebration(); clearPrivateSticker(user.id);
       offlineSnapshotAvailable = false;
       try { localStorage.removeItem(offlineKey(user.id)); } catch {}
       throw new Error('NO_ACCESS');
@@ -441,6 +535,7 @@ async function refresh() {
         : 'Не удалось обновить ПВЗ, показываем сохранённый список.';
     }
     if (wasDifferent) fillAssignees();
+    loadPrivateSticker();
     if (pending?.rpc === 'add_shopping_tasks') $('task-assignee').value = pending.args.p_assignee;
     if (!pending && !checkboxQueue?.size() && !taskQueue?.size() && !pickupQueue?.size()) notice();
     if (!channel) subscribe(own.list_id);
@@ -624,6 +719,9 @@ function setDone(rows, done) {
   if (!checkboxQueue.enqueue(args)) {
     selection = wasSelecting;
     renderShopping();
+  } else if (done) {
+    // Only a successful local tap/batch counts; never Realtime, reloads or RPC retries.
+    noteCheckedPurchases(rows.filter(row => !row.done).length);
   }
 }
 function setTaskDone(task) {
@@ -639,6 +737,9 @@ function setPickup(itemId,wantPickup) {
 }
 async function setUser(nextUser) {
   if (user?.id === nextUser?.id) return;
+  stopPurchaseCelebration();
+  celebrationFallbackCount = 0;
+  clearPrivateSticker(user?.id);
   generation++; loading = false; refreshQueued = false;
   checkboxQueue?.stop(); checkboxQueue = null;
   taskQueue?.stop(); taskQueue = null;
@@ -658,6 +759,7 @@ async function setUser(nextUser) {
     member = cached.member; members = cached.members;
     items = cached.items; tasks = cached.tasks; categories = cached.categories;
     pickupIds = new Set(Array.isArray(cached.pickupIds) ? cached.pickupIds : []);
+    restorePrivateSticker();
   }
   shoppingRevision++; taskRevision++; pickupRevision++; pickupFresh = Boolean(cached?.pickupFresh); pickupError='';
   if (user) checkboxQueue = createCheckboxQueue({
