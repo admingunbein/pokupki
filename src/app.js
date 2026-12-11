@@ -5,6 +5,7 @@ import { configError } from './config.js';
 import { createSessionRecovery } from './session-recovery.js';
 import { getSwipeProgress, getPageOpacities, getPageOffsets, swipeShouldSwitch, preferredTaskOwner } from './swipe-pages.js';
 import { applyShoppingStatus } from './shopping-optimistic.js';
+import { ALL_CATEGORY, GENERAL_CATEGORY, categoryTheme, categoryCss, categoryName, visibleShoppingItems, targetCategoryForAdd, mayDeleteCategory } from './category-view.js';
 import './style.css';
 
 const $ = id => document.getElementById(id);
@@ -38,8 +39,7 @@ function isBuyPending() { return Boolean(pending && !isTaskPending()); }
 function memberId(name) { return members.find(m => m.display_name?.toLowerCase() === name.toLowerCase())?.user_id || ''; }
 function author(id) { return members.find(m => m.user_id === id)?.display_name || 'Участник'; }
 function selectedCategoryItems() {
-  const visible = items.filter(item => selectedCategory === 'general'
-    ? item.category_id == null : item.category_id === selectedCategory);
+  const visible = visibleShoppingItems(items, selectedCategory);
   return optimisticShopping
     ? applyShoppingStatus(visible, optimisticShopping.changes, optimisticShopping.done, user?.id)
     : visible;
@@ -57,15 +57,22 @@ function renderCategories() {
   const rail = $('category-strip');
   const previousScroll = rail.scrollLeft;
   const sortedCategories = [...categories].sort((a,b) => (a.sort_order ?? 100) - (b.sort_order ?? 100) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
-  const allCategories = [{ id: 'general', name: 'Общие' }, ...sortedCategories];
-  rail.innerHTML = allCategories.map(category => `<button type="button" class="category-chip ${category.id === selectedCategory ? 'active' : ''}" data-category="${esc(category.id)}" role="tab" aria-selected="${category.id === selectedCategory}" aria-label="Список ${esc(category.name)}">${esc(category.name)}</button>`).join('');
-  $('category-delete').hidden = selectedCategory === 'general';
+  const allCategories = [
+    { id: ALL_CATEGORY, name: 'Все' },
+    { id: GENERAL_CATEGORY, name: 'Общие' },
+    ...sortedCategories,
+  ];
+  rail.innerHTML = allCategories.map(category => {
+    const theme = categoryTheme(category.id, categories);
+    return `<button type="button" class="category-chip ${category.id === selectedCategory ? 'active' : ''}" style="${categoryCss(theme)}" data-category="${esc(category.id)}" role="tab" aria-selected="${category.id === selectedCategory}" aria-label="Список ${esc(category.name)}">${esc(category.name)}</button>`;
+  }).join('');
+  $('category-delete').hidden = !mayDeleteCategory(selectedCategory);
   rail.scrollLeft = previousScroll;
   $('categories-error').textContent = categoriesError;
   $('categories-error').hidden = !categoriesError;
 }
 function selectCategory(id) {
-  if (id !== 'general' && !categories.some(c => c.id === id)) return;
+  if (![GENERAL_CATEGORY, ALL_CATEGORY].includes(id) && !categories.some(c => c.id === id)) return;
   selectedCategory = id;
   saveCategorySelection();
   selection = false;
@@ -93,7 +100,7 @@ function status() {
   $('status').textContent = message;
   $('status').hidden = !message;
   $('status').dataset.state = message ? 'offline' : '';
-  const buyLocked = !user || !member || busy || !fresh || offline || (selectedCategory !== 'general' && !categoriesFresh);
+  const buyLocked = !user || !member || busy || !fresh || offline || (mayDeleteCategory(selectedCategory) && !categoriesFresh);
   const taskLocked = !user || !member || busy || !tasksFresh || offline;
   $('add').disabled = buyLocked || (Boolean(pending) && isTaskPending());
   $('add').textContent = busy ? 'Сохраняем…' : pending?.rpc === 'delete_completed_shopping_items' ? 'Повторить удаление' : isBuyPending() ? 'Повторить отправку' : '＋ Добавить';
@@ -107,7 +114,7 @@ function status() {
   $('logout').disabled = busy;
   const addCategory = $('category-add');
   if (addCategory) addCategory.disabled = !user || busy || Boolean(pending) || offline || !categoriesFresh;
-  $('category-delete').disabled = !user || busy || Boolean(pending) || offline || !categoriesFresh || selectedCategory === 'general';
+  $('category-delete').disabled = !user || busy || Boolean(pending) || offline || !categoriesFresh || !mayDeleteCategory(selectedCategory);
   $('delete-done-all').disabled = buyLocked || Boolean(pending);
   $('confirm-delete-category').disabled = busy || offline;
   $('confirm-delete-done').disabled = busy || offline;
@@ -121,7 +128,10 @@ function status() {
   $('push-disable').disabled = !user || busy || !pushSupportStatus().available;
 }
 function itemMarkup(item) {
-  return `<button type="button" class="item buy-item ${item.done ? 'done' : ''} ${selected.has(item.id) ? 'selected' : ''}" data-id="${esc(item.id)}" aria-label="${esc((selection && !item.done ? 'Выбрать: ' : item.done ? 'Вернуть: ' : 'Куплено: ') + item.title)}" aria-pressed="${selection && !item.done ? selected.has(item.id) : item.done}"><span class="check" aria-hidden="true">${item.done || selected.has(item.id) ? '✓' : ''}</span><span class="item-text"><span class="item-name">${esc(item.title)}</span><span class="item-author">Добавил${author(item.created_by) === 'Оля' ? 'а' : ''}: ${esc(author(item.created_by))}${item.done ? ' · куплено: ' + esc(author(item.done_by)) : ''}</span></span></button>`;
+  const theme = categoryTheme(item.category_id, categories);
+  const label = selectedCategory === ALL_CATEGORY
+    ? `<span class="item-category-label">${esc(categoryName(item.category_id, categories))}</span>` : '';
+  return `<button type="button" class="item buy-item ${item.done ? 'done' : ''} ${selected.has(item.id) ? 'selected' : ''}" style="${categoryCss(theme)}" data-id="${esc(item.id)}" aria-label="${esc((selection && !item.done ? 'Выбрать: ' : item.done ? 'Вернуть: ' : 'Куплено: ') + item.title)}" aria-pressed="${selection && !item.done ? selected.has(item.id) : item.done}"><span class="check" aria-hidden="true">${item.done || selected.has(item.id) ? '✓' : ''}</span><span class="item-text"><span class="item-name">${esc(item.title)}</span><span class="item-author">${label}Добавил${author(item.created_by) === 'Оля' ? 'а' : ''}: ${esc(author(item.created_by))}${item.done ? ' · куплено: ' + esc(author(item.done_by)) : ''}</span></span></button>`;
 }
 function taskMarkup(task) {
   return `<button type="button" class="item task-item ${task.done ? 'done' : ''}" data-task-id="${esc(task.id)}" aria-label="${esc((task.done ? 'Вернуть задачу: ' : 'Выполнено: ') + task.title)}" aria-pressed="${task.done}"><span class="check" aria-hidden="true">${task.done ? '✓' : ''}</span><span class="item-text"><span class="item-name">${esc(task.title)}</span><span class="item-author">Добавил${author(task.created_by) === 'Оля' ? 'а' : ''}: ${esc(author(task.created_by))}${task.done ? ' · выполнил' + (author(task.done_by) === 'Оля' ? 'а' : '') + ': ' + esc(author(task.done_by)) : ''}</span></span></button>`;
@@ -146,6 +156,17 @@ function fillAssignees() {
 function render() {
   const visibleItems = selectedCategoryItems();
   const active = visibleItems.filter(i => !i.done), done = visibleItems.filter(i => i.done);
+  const activeTheme = categoryTheme(selectedCategory, categories);
+  for (const id of ['items', 'done-items']) {
+    const el = $(id);
+    el.style.setProperty('--category-bg', activeTheme.bg);
+    el.style.setProperty('--category-border', activeTheme.border);
+  }
+  $('add-form').querySelector('label[for="new-items"]').textContent = selectedCategory === ALL_CATEGORY
+    ? 'Добавить в «Общие»' : 'Добавить в список';
+  // In the aggregate view, mass deletion across all categories is too risky.
+  // Single completed items can still be removed via their dedicated ✕ buttons.
+  $('delete-done-all').hidden = selectedCategory === ALL_CATEGORY;
   selected = new Set([...selected].filter(id => active.some(i => i.id === id)));
   $('count').textContent = active.length;
   $('done-count').textContent = done.length;
@@ -153,7 +174,7 @@ function render() {
   $('items').innerHTML = !member ? '<div class="loading">Проверяем доступ…</div>' : active.length
     ? active.map(itemMarkup).join('')
     : '<div class="empty"><strong>Всё под рукой</strong><p>Добавьте то, что нужно купить.</p></div>';
-  $('done-items').innerHTML = done.map(item => `<div class="done-item-row">${itemMarkup(item)}<button class="delete-done-item" type="button" data-delete-done="${esc(item.id)}" aria-label="Удалить навсегда: ${esc(item.title)}" title="Удалить навсегда">✕</button></div>`).join('');
+  $('done-items').innerHTML = done.map(item => `<div class="done-item-row" style="${categoryCss(categoryTheme(item.category_id, categories))}">${itemMarkup(item)}<button class="delete-done-item" type="button" data-delete-done="${esc(item.id)}" aria-label="Удалить навсегда: ${esc(item.title)}" title="Удалить навсегда">✕</button></div>`).join('');
   $('completed').hidden = !done.length;
   $('batch-bar').hidden = !selection;
   $('select-mode').textContent = selection ? 'Отменить выбор' : 'Вычеркнуть несколько';
@@ -236,8 +257,8 @@ async function refresh() {
       const categoryRows = await pagedRead('shopping_categories', own.list_id);
       if (epoch !== generation) return;
       categories = categoryRows; categoriesFresh = true; categoriesError = '';
-      if (selectedCategory !== 'general' && !categories.some(c => c.id === selectedCategory)) {
-        selectedCategory = 'general'; saveCategorySelection();
+      if (![GENERAL_CATEGORY, ALL_CATEGORY].includes(selectedCategory) && !categories.some(c => c.id === selectedCategory)) {
+        selectedCategory = GENERAL_CATEGORY; saveCategorySelection();
       }
       if (!categoryChannel) subscribeCategories(own.list_id);
     } catch (error) {
@@ -563,9 +584,10 @@ $('add-form').addEventListener('submit', async event => {
   if (pending) { await sendPending(); return; }
   try {
     const titles = parseItems($('new-items').value);
-    savePending(selectedCategory === 'general'
+    const target = targetCategoryForAdd(selectedCategory);
+    savePending(target === GENERAL_CATEGORY
       ? { rpc:'add_shopping_items', args:{ p_request_id:crypto.randomUUID(), p_titles:titles } }
-      : { rpc:'add_shopping_items_to_category', args:{ p_request_id:crypto.randomUUID(), p_titles:titles, p_category_id:selectedCategory } });
+      : { rpc:'add_shopping_items_to_category', args:{ p_request_id:crypto.randomUUID(), p_titles:titles, p_category_id:target } });
   }
   catch (error) { notice(error.message); return; }
   await sendPending();
@@ -639,7 +661,7 @@ $('category-form').addEventListener('submit', async event => {
 // Delete a shared category only after confirmation; the existing FK moves its
 // shopping items (including completed ones) to the virtual «Общие» category.
 $('category-delete').addEventListener('click', () => {
-  if (selectedCategory === 'general' || busy || pending || !navigator.onLine || !categoriesFresh) return;
+  if (!mayDeleteCategory(selectedCategory) || busy || pending || !navigator.onLine || !categoriesFresh) return;
   const category = categories.find(c => c.id === selectedCategory);
   if (!category) return;
   const count = items.filter(item => item.category_id === category.id).length;
@@ -689,6 +711,7 @@ function askDeleteDone(rows) {
   $('delete-done-dialog').showModal();
 }
 $('delete-done-all').addEventListener('click', () => {
+  if (selectedCategory === ALL_CATEGORY) return;
   askDeleteDone(selectedCategoryItems().filter(item => item.done));
 });
 $('done-items').addEventListener('click', event => {

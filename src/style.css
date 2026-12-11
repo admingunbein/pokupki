@@ -133,3 +133,41 @@
 /* Both pages slide in the swipe direction AND crossfade (no sharp shared edge). */
 .swipe-page{transition:opacity .28s cubic-bezier(.22,.8,.25,1),transform .28s cubic-bezier(.22,.8,.25,1);will-change:opacity,transform}
 @media (prefers-reduced-motion:reduce){.swipe-page{transition:none!important}}
+
+/* v7 — persistent category colors shared by both users. The selected chip
+   and its shopping panel use exactly the same background color. */
+#shopping .category-chip{
+  background:var(--category-bg,#e8f3ff);
+  border-color:var(--category-border,#c4dcf4);
+  color:var(--category-ink,#245582);
+  transition:box-shadow .16s ease, border-color .16s ease;
+}
+#shopping .category-chip.active{
+  background:var(--category-bg,#e8f3ff);
+  color:var(--category-ink,#245582);
+  border-color:var(--category-ink,#245582);
+  box-shadow:inset 0 0 0 1px var(--category-ink,#245582);
+  font-weight:780;
+}
+#shopping .buy-page .items{
+  background:var(--category-bg,#eff2f7);
+  border-color:var(--category-border,#dce4ef);
+}
+#shopping .buy-page .item,
+#shopping .buy-page .done-item-row,
+#shopping .buy-page .delete-done-item{
+  background:var(--category-bg,#eff2f7);
+  border-bottom-color:var(--category-border,#dce4ef);
+}
+#shopping .buy-page .item.selected{
+  background:var(--category-bg,#eff2f7);
+  box-shadow:inset 0 0 0 2px var(--category-ink,#245582);
+}
+#shopping .buy-page .item-category-label{
+  display:inline-block;
+  font-size:12px;
+  font-weight:730;
+  color:var(--category-ink,#245582);
+  margin-right:6px;
+}
+#shopping .buy-page .item-category-label::after{content:'·';margin-left:7px;color:#748195}
