@@ -1048,7 +1048,21 @@ if (db) {
   $('auth-retry').addEventListener('click', () => authRecovery.retry());
   $('auth-use-login').addEventListener('click', () => authRecovery.requestLogin());
   db.auth.onAuthStateChange((event, session) => { setTimeout(() => authRecovery.handleAuthEvent(event, session), 0); });
-  void authRecovery.restore();
+  // An installed PWA must display a verified local snapshot immediately
+  // instead of waiting for an offline auth.getSession() token-refresh timeout.
+  const storedOfflineUser = cachedSignedInUser();
+  if (storedOfflineUser && !navigator.onLine) {
+    authRecovery.acceptUser(storedOfflineUser);
+  } else {
+    void authRecovery.restore();
+    // iOS may report navigator.onLine=true even when there is no usable
+    // connection. Do not trap a returning user on "Открываем список…".
+    if (storedOfflineUser) setTimeout(() => {
+      if (!user && ['restoring', 'retry'].includes(authRecovery?.mode)) {
+        authRecovery.acceptUser(storedOfflineUser);
+      }
+    }, 1200);
+  }
 } else { $('setup').hidden = false; status(); }
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
