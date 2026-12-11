@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCategoryName, escapeHtml } from '../src/domain.js';
+import { visibleShoppingItems } from '../src/category-view.js';
 
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const css = await readFile(new URL('../src/style.css', import.meta.url), 'utf8');
@@ -12,7 +13,7 @@ const push = await readFile(new URL('../src/shopping-push-client.js', import.met
 
  test('category name normalization, reserved default and malformed names', () => {
   assert.equal(parseCategoryName('  В дорогу  2027  '),'В дорогу 2027');
-  for(const item of ['', ' \n ', 'Общие', 'ОБЩИЕ', 'x'.repeat(37)]) assert.throws(() => parseCategoryName(item));
+  for(const item of ['', ' \n ', 'Общие', 'ОБЩИЕ', 'Все', 'ВСЕ', 'x'.repeat(37)]) assert.throws(() => parseCategoryName(item));
   assert.equal(escapeHtml('<svg>'), '&lt;svg&gt;');
 });
 test('approved layout has a single-row horizontal scroll rail with add button', () => {
@@ -28,8 +29,13 @@ test('approved layout has a single-row horizontal scroll rail with add button', 
 });
 test('category filter applies to both done and active purchases, not tasks', () => {
   assert.match(app,/const visibleItems = selectedCategoryItems\(\)/);
-  assert.match(app,/item\.category_id == null/);
-  assert.match(app,/item\.category_id === selectedCategory/);
+  const rows = [
+    {id:'a',category_id:null,done:false},
+    {id:'b',category_id:'trip',done:true},
+  ];
+  assert.deepEqual(visibleShoppingItems(rows,'general'),[rows[0]]);
+  assert.deepEqual(visibleShoppingItems(rows,'trip'),[rows[1]]);
+  assert.deepEqual(visibleShoppingItems(rows,'all'),rows);
   assert.match(app,/set_shopping_task_done/);
   assert.match(app,/add_shopping_items_to_category/);
 });

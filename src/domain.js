@@ -15,6 +15,6 @@ export function makeStatusPayload(rows, done, requestId) {
 export function parseCategoryName(text) {
   const name = String(text).trim().replace(/\s+/gu, ' ');
   if (!name || name.length > 36) throw new Error('Название категории: от 1 до 36 символов.');
-  if (name.toLocaleLowerCase('ru') === 'общие') throw new Error('Категория «Общие» уже существует.');
+  if (['общие','все'].includes(name.toLocaleLowerCase('ru'))) throw new Error('Это название зарезервировано для системной категории.');
   return name;
 }
