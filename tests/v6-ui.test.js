@@ -20,15 +20,15 @@ test('category strip scrolls independently; plus button lives outside and cannot
   assert.match(app,/event\.target\.closest\('\.category-controls'\)/);
 });
 test('crossfaded pages move horizontally with the finger', () => {
-  assert.deepEqual(getPageOffsets(0,400), { buy:0, tasks:192 });
-  assert.deepEqual(getPageOffsets(1,400), { buy:-192, tasks:0 });
-  assert.deepEqual(getPageOffsets(.5,400), { buy:-96, tasks:96 });
-  assert.deepEqual(getPageOpacities(0), {buy:1,tasks:0});
-  assert.deepEqual(getPageOpacities(1), {buy:0,tasks:1});
+  assert.deepEqual(getPageOffsets(0,400), { buy:0, tasks:192, pickup:384 });
+  assert.deepEqual(getPageOffsets(1,400), { buy:-192, tasks:0, pickup:192 });
+  assert.deepEqual(getPageOffsets(.5,400), { buy:-96, tasks:96, pickup:288 });
+  assert.deepEqual(getPageOpacities(0), {buy:1,tasks:0,pickup:0});
+  assert.deepEqual(getPageOpacities(1), {buy:0,tasks:1,pickup:0});
   assert.ok(getPageOpacities(.5).buy < 1 && getPageOpacities(.5).tasks > 0);
   assert.equal(getSwipeProgress('buy',-200,400),.5);
   assert.ok(swipeShouldSwitch('buy', -110,400,700));
-  assert.match(app,/el\.style\.transform = `translate3d\(\$\{x\}px,0,0\)`/);
+  assert.match(app,/el\.style\.transform = `translate3d\(\$\{offsets\[page\]\}px,0,0\)`/);
 });
 test('selected named category may be removed; general is protected and products are preserved', () => {
   assert.match(app,/!mayDeleteCategory\(selectedCategory\)/);

@@ -8,9 +8,9 @@ const queue = await readFile(new URL('../src/task-status-queue.js', import.meta.
 
 test('active tasks page explicitly re-enables taps instead of inheriting pointer-events none', () => {
   assert.match(css, /\.tasks-page\{[^}]*pointer-events:none/);
-  assert.match(app, /\$\('tasks-page'\)\.style\.pointerEvents = page === 'tasks' \? 'auto' : 'none';/);
-  assert.match(app, /\$\('buy-page'\)\.inert = page !== 'buy';/);
-  assert.match(app, /\$\('tasks-page'\)\.inert = page !== 'tasks';/);
+  assert.match(app,/el\.style\.pointerEvents=page===name\?'auto':'none'/);
+  assert.match(app,/el\.inert=page!==name/);
+  assert.match(app,/for \(const name of PAGE_ORDER\)/);
 });
 test('task tap handler still calls setTaskDone and completion remains backed by RPC', () => {
   assert.match(app, /\['vova-tasks','olya-tasks','done-tasks'\]/);
