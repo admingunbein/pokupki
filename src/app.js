@@ -4,6 +4,7 @@ import { parseItems, parseCategoryName, escapeHtml as esc, makeStatusPayload } f
 import { configError } from './config.js';
 import { createSessionRecovery } from './session-recovery.js';
 import { getSwipeProgress, getPageOpacities, getPageOffsets, swipeShouldSwitch, preferredTaskOwner } from './swipe-pages.js';
+import { applyShoppingStatus } from './shopping-optimistic.js';
 import './style.css';
 
 const $ = id => document.getElementById(id);
@@ -28,6 +29,8 @@ let busy = false, loading = false, fresh = false, tasksFresh = false, categories
 let tasksError = '', categoriesError = '', selected = new Set(), pending = null, generation = 0, refreshQueued = false;
 let authPhase = 'restoring', authRecovery = null;
 let activePage = 'buy', selectedCategory = 'general', categoryCreatePending = null, categoryDeletePending = null;
+// An in-flight status change is displayed immediately, without waiting for the network.
+let optimisticShopping = null, shoppingRevision = 0;
 
 function notice(message = '') { $('notice').textContent = message; $('notice').hidden = !message; }
 function isTaskPending() { return Boolean(pending && ['add_shopping_tasks','set_shopping_task_done'].includes(pending.rpc)); }
@@ -35,8 +38,11 @@ function isBuyPending() { return Boolean(pending && !isTaskPending()); }
 function memberId(name) { return members.find(m => m.display_name?.toLowerCase() === name.toLowerCase())?.user_id || ''; }
 function author(id) { return members.find(m => m.user_id === id)?.display_name || 'Участник'; }
 function selectedCategoryItems() {
-  return items.filter(item => selectedCategory === 'general'
+  const visible = items.filter(item => selectedCategory === 'general'
     ? item.category_id == null : item.category_id === selectedCategory);
+  return optimisticShopping
+    ? applyShoppingStatus(visible, optimisticShopping.changes, optimisticShopping.done, user?.id)
+    : visible;
 }
 function categoryStorageKey() { return `pokupki-category:${url}:${user?.id}`; }
 function restoreCategorySelection() {
@@ -218,10 +224,13 @@ async function refresh() {
     if (epoch !== generation) return;
     const own = roster.find(m => m.user_id === user.id);
     if (!own) { member = null; items = []; tasks = []; throw new Error('NO_ACCESS'); }
+    const readRevision = shoppingRevision;
     const rows = await pagedRead('shopping_items', own.list_id);
     if (epoch !== generation) return;
     const wasDifferent = member?.list_id !== own.list_id;
-    members = roster; member = own; items = rows; fresh = true;
+    members = roster; member = own;
+    // Do not overwrite a newer local mutation with a read started before it.
+    if (readRevision === shoppingRevision) { items = rows; fresh = true; }
     showOwnTasksFirst();
     try {
       const categoryRows = await pagedRead('shopping_categories', own.list_id);
@@ -271,6 +280,17 @@ async function refresh() {
     }
   }
 }
+// Unlike refresh(), this reloads ONLY the shopping items. It does not wait for
+// members, categories and tasks to be queried again after every checkbox tap.
+async function refreshShoppingFast() {
+  if (!user || !member || !navigator.onLine) return;
+  const epoch = generation, revision = shoppingRevision, listId = member.list_id;
+  const rows = await pagedRead('shopping_items', listId);
+  if (epoch !== generation || revision !== shoppingRevision || member?.list_id !== listId) return;
+  items = rows;
+  fresh = true;
+  render();
+}
 function subscribe(listId) {
   const epoch = generation;
   channel = db.channel(`shopping:${listId}`)
@@ -297,16 +317,38 @@ async function sendPending() {
   if (!pending || busy || !fresh || !navigator.onLine || (isTaskPending() && !tasksFresh)) return;
   busy = true; status(); notice();
   const request = pending, isTask = isTaskPending();
+  const isShoppingStatus = request.rpc === 'set_shopping_done';
   try {
     const { error } = await db.rpc(request.rpc, request.args);
     if (error) throw error;
+    if (isShoppingStatus) {
+      // The server confirmed the atomic RPC. Commit the projected state now,
+      // before fetching anything else. The server version advances exactly once.
+      items = applyShoppingStatus(items, request.args.p_changes, request.args.p_done, user?.id, true);
+      shoppingRevision++;
+      optimisticShopping = null;
+    }
     savePending(null);
     if (request.rpc === 'add_shopping_items' || request.rpc === 'add_shopping_items_to_category') $('new-items').value = '';
     if (request.rpc === 'add_shopping_tasks') $('new-tasks').value = '';
     if (!isTask) { selection = false; selected.clear(); }
-    await refresh();
-    // No noisy success banner on every change.
+    if (isShoppingStatus) {
+      // Keep the new visual state. Fetch canonical versions in the background,
+      // without blocking the next interaction or refreshing unrelated tables.
+      void refreshShoppingFast().catch(() => {
+        // Already committed server-side. The regular periodic/Realtime refresh
+        // will reconcile this state when the connection is available again.
+      });
+    } else await refresh();
   } catch (error) {
+    if (isShoppingStatus) {
+      // A failure (including an unknown network outcome) must not leave the
+      // unconfirmed optimistic appearance on screen. The request ID stays
+      // available for a safe retry if acknowledgement was lost.
+      optimisticShopping = null;
+      shoppingRevision++;
+      render();
+    }
     if (error.message?.includes('STALE_ITEMS') || error.message?.includes('STALE_TASK') || error.code === '40001') {
       savePending(null);
       if (!isTask) { selected.clear(); selection = false; }
@@ -329,7 +371,14 @@ async function sendPending() {
 async function setDone(rows, done) {
   if (busy || pending || !fresh || !navigator.onLine) return;
   if (!rows.length || rows.length > 50) { notice('Выберите от 1 до 50 товаров.'); return; }
-  savePending({ rpc:'set_shopping_done', args:makeStatusPayload(rows, done, crypto.randomUUID()) });
+  const args = makeStatusPayload(rows, done, crypto.randomUUID());
+  savePending({ rpc:'set_shopping_done', args });
+  shoppingRevision++;
+  optimisticShopping = { changes:args.p_changes, done };
+  // Render the product in «Куплено» (or restore it) BEFORE making the RPC.
+  selection = false;
+  selected.clear();
+  render();
   await sendPending();
 }
 async function setTaskDone(task) {
@@ -344,6 +393,7 @@ async function setUser(nextUser) {
   if (taskChannel) { db.removeChannel(taskChannel); taskChannel = null; }
   if (categoryChannel) { db.removeChannel(categoryChannel); categoryChannel = null; }
   user = nextUser; member = null; members = []; items = []; tasks = []; categories = []; pending = null; categoryDeletePending = null;
+  optimisticShopping = null; shoppingRevision++;
   selectedCategory = user ? restoreCategorySelection() : 'general';
   fresh = false; tasksFresh = false; categoriesFresh = false; tasksError = ''; categoriesError = ''; realtime = false;
   selected.clear(); selection = false;
@@ -385,7 +435,7 @@ function activatePage(page) {
   $('buy-page').inert = page !== 'buy';
   $('tasks-page').inert = page !== 'tasks';
   $('buy-page').style.pointerEvents = page === 'buy' ? '' : 'none';
-  $('tasks-page').style.pointerEvents = page === 'tasks' ? '' : 'none';
+  $('tasks-page').style.pointerEvents = page === 'tasks' ? 'auto' : 'none';
   for (const [name, key] of [['buy','buy'],['tasks','tasks']]) {
     const dot = $(`dot-${key}`);
     dot.classList.toggle('active', page === name);
