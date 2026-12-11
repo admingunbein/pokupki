@@ -229,8 +229,71 @@
   83%{opacity:1}
   100%{opacity:0;transform:translate3d(var(--drift),120vh,0) rotate(var(--spin)) scale(1.15)}
 }
+/* v8.5: different entrance/exit for Vova, from behind the right edge. */
+.celebration-vova{position:absolute;z-index:1;right:-6vw;bottom:0;height:min(62dvh,560px);max-width:79vw;width:auto;object-fit:contain;transform:translate3d(110%,0,0) rotate(14deg);transform-origin:95% 85%;filter:drop-shadow(0 10px 20px rgba(45,34,40,.16));will-change:transform}
+.purchase-celebration[data-variant="olya"] .celebration-vova,
+.purchase-celebration[data-variant="vova"] .celebration-olya{display:none}
+.purchase-celebration.playing[data-variant="vova"] .celebration-vova{animation:vova-celebrate 4.8s both}
+@keyframes vova-celebrate{
+  0%{transform:translate3d(110%,0,0) rotate(14deg)}
+  13%{transform:translate3d(-6%,0,0) rotate(-5deg)}
+  20%,73%{transform:translate3d(0,0,0) rotate(-7deg)}
+  100%{transform:translate3d(110%,0,0) rotate(13deg)}
+}
+/* v8.7: fourth celebration uses TWO separate stickers with staggered entry.
+   Olya + Gabi arrive from the left, while Vova (larger) appears from the right.
+   Both are fully off-screen before and after the animation. */
+.celebration-olya-gabi{position:absolute;z-index:1;left:0;bottom:0;height:min(47dvh,445px);max-width:57vw;width:auto;object-fit:contain;transform:translate3d(-120%,0,0) rotate(-12deg);transform-origin:5% 90%;filter:drop-shadow(0 10px 18px rgba(45,34,40,.16));will-change:transform}
+.celebration-vova-green{position:absolute;z-index:1;right:0;bottom:0;height:min(65dvh,590px);max-width:79vw;width:auto;object-fit:contain;transform:translate3d(125%,0,0) rotate(13deg);transform-origin:95% 88%;filter:drop-shadow(0 12px 22px rgba(45,34,40,.18));will-change:transform}
+.purchase-celebration[data-variant]:not([data-variant="family"]) .celebration-olya-gabi,
+.purchase-celebration[data-variant]:not([data-variant="family"]) .celebration-vova-green{display:none}
+.purchase-celebration.playing[data-variant="family"] .celebration-olya-gabi{animation:family-olya-gabi-celebrate 4.8s both}
+.purchase-celebration.playing[data-variant="family"] .celebration-vova-green{animation:family-vova-green-celebrate 4.8s both}
+@keyframes family-olya-gabi-celebrate{
+  0%{transform:translate3d(-120%,0,0) rotate(-12deg)}
+  7%{transform:translate3d(-62%,0,0) rotate(-8deg)}
+  16%{transform:translate3d(3%,0,0) rotate(5deg)}
+  23%,73%{transform:translate3d(0,0,0) rotate(5deg)}
+  88%{transform:translate3d(-40%,0,0) rotate(1deg)}
+  100%{transform:translate3d(-120%,0,0) rotate(-12deg)}
+}
+@keyframes family-vova-green-celebrate{
+  0%,7%{transform:translate3d(125%,0,0) rotate(13deg)}
+  16%{transform:translate3d(47%,0,0) rotate(8deg)}
+  25%,74%{transform:translate3d(0,0,0) rotate(-5deg)}
+  89%{transform:translate3d(42%,0,0) rotate(3deg)}
+  100%{transform:translate3d(125%,0,0) rotate(13deg)}
+}
+.purchase-celebration[data-variant="family"] .celebration-olya,
+.purchase-celebration[data-variant="family"] .celebration-vova,
+.purchase-celebration[data-variant="family"] .celebration-couple{display:none}
+.purchase-celebration .celebration-confetti{width:var(--size);height:6px;background:var(--heart-color);border-radius:1.5px;font-size:0;text-shadow:none;box-shadow:0 1px 3px #00000014}
+
+/* v8.6: couple sticker peeks in from the left with a gentle inward tilt. */
+.celebration-couple{position:absolute;z-index:1;left:-3vw;bottom:0;height:min(56dvh,510px);max-width:80vw;width:auto;object-fit:contain;transform:translate3d(-112%,0,0) rotate(-13deg);transform-origin:5% 90%;filter:drop-shadow(0 10px 20px rgba(45,34,40,.16));will-change:transform}
+.purchase-celebration[data-variant="couple"] .celebration-olya,
+.purchase-celebration[data-variant="couple"] .celebration-vova,
+.purchase-celebration[data-variant="olya"] .celebration-couple,
+.purchase-celebration[data-variant="vova"] .celebration-couple{display:none}
+.purchase-celebration.playing[data-variant="couple"] .celebration-couple{animation:couple-celebrate 4.8s both}
+@keyframes couple-celebrate{
+  0%{transform:translate3d(-112%,0,0) rotate(-13deg)}
+  13%{transform:translate3d(4%,0,0) rotate(9deg)}
+  21%,72%{transform:translate3d(0,0,0) rotate(7deg)}
+  100%{transform:translate3d(-112%,0,0) rotate(-13deg)}
+}
+.purchase-celebration .celebration-star{font-family:Georgia,serif;font-weight:900;text-shadow:0 2px 6px #b772003d;filter:drop-shadow(0 2px 4px #f4bb304d)}
+.purchase-celebration .celebration-emoji{font-family:system-ui,-apple-system,"Apple Color Emoji","Segoe UI Emoji",sans-serif;filter:drop-shadow(0 2px 3px #00000018);text-shadow:none}
 @media (prefers-reduced-motion:reduce){
   .purchase-celebration.playing .celebration-olya{animation:olya-celebrate-reduced 4.8s both}
+  .purchase-celebration.playing .celebration-vova{animation:vova-celebrate-reduced 4.8s both}
+  .purchase-celebration.playing .celebration-couple{animation:couple-celebrate-reduced 4.8s both}
+  .purchase-celebration.playing[data-variant="family"] .celebration-olya-gabi{animation:family-left-reduced 4.8s both}
+  .purchase-celebration.playing[data-variant="family"] .celebration-vova-green{animation:family-right-reduced 4.8s both}
   .purchase-celebration.playing .celebration-heart{animation:none;opacity:0}
+  @keyframes family-left-reduced{0%,100%{opacity:0;transform:translate3d(0,0,0) rotate(5deg)}15%,82%{opacity:1;transform:translate3d(0,0,0) rotate(5deg)}}
+  @keyframes family-right-reduced{0%,100%{opacity:0;transform:translate3d(0,0,0) rotate(-5deg)}15%,82%{opacity:1;transform:translate3d(0,0,0) rotate(-5deg)}}
+  @keyframes couple-celebrate-reduced{0%,100%{opacity:0;transform:translate3d(0,0,0) rotate(7deg)}15%,82%{opacity:1;transform:translate3d(0,0,0) rotate(7deg)}}
+  @keyframes vova-celebrate-reduced{0%,100%{opacity:0;transform:translate3d(0,0,0) rotate(-7deg)}15%,82%{opacity:1;transform:translate3d(0,0,0) rotate(-7deg)}}
   @keyframes olya-celebrate-reduced{0%,100%{opacity:0;transform:translate3d(-50%,0,0)}15%,82%{opacity:1;transform:translate3d(-50%,0,0)}}
 }
