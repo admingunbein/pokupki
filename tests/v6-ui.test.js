@@ -31,7 +31,7 @@ test('crossfaded pages move horizontally with the finger', () => {
   assert.match(app,/el\.style\.transform = `translate3d\(\$\{x\}px,0,0\)`/);
 });
 test('selected named category may be removed; general is protected and products are preserved', () => {
-  assert.match(app,/selectedCategory === 'general'/);
+  assert.match(app,/!mayDeleteCategory\(selectedCategory\)/);
   assert.match(html,/id="category-delete"/);
   assert.match(sql,/delete from public\.shopping_categories where id=p_category_id and list_id=v_list/);
   assert.match(sql,/ON DELETE SET NULL/);
