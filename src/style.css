@@ -207,3 +207,30 @@
 #shopping .buy-page .pvz-label::after{content:'·';margin-left:7px;color:#748195}
 /* Suppress iOS text-selection/callout while intentionally long-pressing a row. */
 #shopping .buy-item{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+
+/* v8.4: five completed purchases, Olya's transparent sticker and heart confetti.
+   Fixed outside the swipe pages: no clipping and no interference with taps. */
+.purchase-celebration{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:3000;isolation:isolate;contain:layout paint}
+.purchase-celebration,.purchase-celebration *{pointer-events:none!important}
+.celebration-olya{position:absolute;z-index:1;left:50%;bottom:-10px;height:min(60dvh,520px);max-width:84vw;width:auto;object-fit:contain;transform:translate3d(-50%,115%,0);transform-origin:center bottom;filter:drop-shadow(0 10px 20px rgba(45,34,40,.16));will-change:transform}
+.purchase-celebration.playing .celebration-olya{animation:olya-celebrate 4.8s both}
+@keyframes olya-celebrate{
+  0%{transform:translate3d(-50%,115%,0) scale(.95)}
+  12%{transform:translate3d(-50%,-3%,0) scale(1.025)}
+  19%,72%{transform:translate3d(-50%,0,0) scale(1)}
+  100%{transform:translate3d(-50%,115%,0) scale(.98)}
+}
+.celebration-hearts{position:absolute;inset:0;z-index:2;overflow:hidden}
+.celebration-heart{position:absolute;display:block;left:var(--left);top:-11%;color:var(--heart-color);font-size:var(--size);font-family:Georgia,serif;font-weight:bold;line-height:1;text-shadow:0 1px 3px #ffffff77;white-space:nowrap;opacity:0;transform:translate3d(0,-10vh,0);will-change:transform,opacity}
+.purchase-celebration.playing .celebration-heart{animation:hearts-fall var(--duration) linear var(--delay) both}
+@keyframes hearts-fall{
+  0%{opacity:0;transform:translate3d(0,-8vh,0) rotate(0deg) scale(.8)}
+  9%{opacity:1}
+  83%{opacity:1}
+  100%{opacity:0;transform:translate3d(var(--drift),120vh,0) rotate(var(--spin)) scale(1.15)}
+}
+@media (prefers-reduced-motion:reduce){
+  .purchase-celebration.playing .celebration-olya{animation:olya-celebrate-reduced 4.8s both}
+  .purchase-celebration.playing .celebration-heart{animation:none;opacity:0}
+  @keyframes olya-celebrate-reduced{0%,100%{opacity:0;transform:translate3d(-50%,0,0)}15%,82%{opacity:1;transform:translate3d(-50%,0,0)}}
+}
