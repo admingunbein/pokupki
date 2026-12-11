@@ -40,7 +40,7 @@ test('unrelated category rows remain identical', () => {
 
 test('app queues checkbox changes before network, and moves just one row immediately', () => {
   const start = source.indexOf('function setDone(rows, done)');
-  const end = source.indexOf('async function setTaskDone', start);
+  const end = source.indexOf('function setTaskDone', start);
   const handler = source.slice(start,end);
   assert.match(handler,/checkboxQueue.enqueue\(args\)/);
   assert.doesNotMatch(handler,/await\s+sendPending/);

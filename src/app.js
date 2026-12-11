@@ -6,6 +6,8 @@ import { createSessionRecovery } from './session-recovery.js';
 import { getSwipeProgress, getPageOpacities, getPageOffsets, swipeShouldSwitch, preferredTaskOwner } from './swipe-pages.js';
 import { applyShoppingStatus } from './shopping-optimistic.js';
 import { createCheckboxQueue } from './shopping-status-queue.js';
+import { createTaskQueue } from './task-status-queue.js';
+import { applyTaskStatus } from './task-optimistic.js';
 import { ALL_CATEGORY, GENERAL_CATEGORY, categoryTheme, categoryCss, categoryName, visibleShoppingItems, targetCategoryForAdd, mayDeleteCategory } from './category-view.js';
 import './style.css';
 
@@ -33,12 +35,14 @@ let authPhase = 'restoring', authRecovery = null;
 let activePage = 'buy', selectedCategory = 'general', categoryCreatePending = null, categoryDeletePending = null;
 // An in-flight status change is displayed immediately, without waiting for the network.
 let checkboxQueue = null, shoppingRevision = 0;
+let taskQueue = null, taskRevision = 0, taskReconcileTimer = null;
 
 function notice(message = '') { $('notice').textContent = message; $('notice').hidden = !message; }
 function isTaskPending() { return Boolean(pending && ['add_shopping_tasks','set_shopping_task_done'].includes(pending.rpc)); }
 function isBuyPending() { return Boolean(pending && !isTaskPending()); }
 function memberId(name) { return members.find(m => m.display_name?.toLowerCase() === name.toLowerCase())?.user_id || ''; }
 function author(id) { return members.find(m => m.user_id === id)?.display_name || 'Участник'; }
+function displayedTasks() { return taskQueue ? taskQueue.project(tasks) : tasks; }
 function selectedCategoryItems() {
   const visible = visibleShoppingItems(items, selectedCategory);
   return checkboxQueue ? checkboxQueue.project(visible) : visible;
@@ -123,7 +127,8 @@ function status() {
   $('select-mode').disabled = buyLocked || Boolean(pending);
   // A slow RPC only locks the affected product, not every checkbox on screen.
   document.querySelectorAll('.buy-item').forEach(el => { el.disabled = buyLocked || Boolean(pending) || checkboxQueue?.has(el.dataset.id); });
-  document.querySelectorAll('.task-item').forEach(el => { el.disabled = taskLocked || Boolean(pending); });
+  // Only an outstanding task is locked; another task remains immediately tappable.
+  document.querySelectorAll('.task-item').forEach(el => { el.disabled = taskLocked || Boolean(pending) || Boolean(taskQueue?.has(el.dataset.taskId)); });
   $('push-enable').disabled = !user || busy || !pushSupportStatus().available;
   $('push-disable').disabled = !user || busy || !pushSupportStatus().available;
 }
@@ -182,7 +187,8 @@ function renderShopping() {
   schedulePageHeight();
 }
 function renderTasks() {
-  const remaining = tasks.filter(t => !t.done), finished = tasks.filter(t => t.done);
+  const visibleTasks = displayedTasks();
+  const remaining = visibleTasks.filter(t => !t.done), finished = visibleTasks.filter(t => t.done);
   $('task-count').textContent = remaining.length;
   $('task-done-count').textContent = finished.length;
   for (const [name, id] of [['Вова','vova'],['Оля','olya']]) {
@@ -195,6 +201,42 @@ function renderTasks() {
   $('tasks-completed').hidden = !finished.length;
   $('tasks-error').textContent = tasksError;
   $('tasks-error').hidden = !tasksError;
+  status();
+  schedulePageHeight();
+}
+// On a task tap, move ONLY that task between its assignee list and Done.
+// This executes synchronously, before any Supabase call or full redraw.
+function paintTaskImmediately(id) {
+  const row = displayedTasks().find(task => task.id === id);
+  const old = [...document.querySelectorAll('#vova-tasks .task-item,#olya-tasks .task-item,#done-tasks .task-item')]
+    .find(button => button.dataset.taskId === id);
+  if (!row || !old) { renderTasks(); return; }
+  old.remove();
+  const ownerName = author(row.assigned_to);
+  const ownerList = ownerName === 'Оля' ? $('olya-tasks') : $('vova-tasks');
+  const destination = row.done ? $('done-tasks') : ownerList;
+  if (destination.querySelector('.task-empty')) destination.innerHTML = '';
+  // Place by canonical creation order, matching renderTasks() and server sorting.
+  const projected = displayedTasks().filter(task => task.done === row.done &&
+    (row.done || task.assigned_to === row.assigned_to));
+  const index = projected.findIndex(task => task.id === id);
+  const followingIds = new Set(projected.slice(index + 1).map(task => task.id));
+  const next = [...destination.querySelectorAll('.task-item')]
+    .find(button => followingIds.has(button.dataset.taskId));
+  if (next) next.insertAdjacentHTML('beforebegin', taskMarkup(row));
+  else destination.insertAdjacentHTML('beforeend', taskMarkup(row));
+
+  const remaining = displayedTasks().filter(task => !task.done);
+  const finished = displayedTasks().filter(task => task.done);
+  $('task-count').textContent = remaining.length;
+  $('task-done-count').textContent = finished.length;
+  for (const [name, elementId] of [['Вова','vova'],['Оля','olya']]) {
+    const count = remaining.filter(task => task.assigned_to === memberId(name)).length;
+    $(`${elementId}-task-count`).textContent = count;
+    if (!count) $(`${elementId}-tasks`).innerHTML =
+      `<div class="empty task-empty">Для ${name === 'Вова' ? 'Вовы' : 'Оли'} задач пока нет.</div>`;
+  }
+  $('tasks-completed').hidden = !finished.length;
   status();
   schedulePageHeight();
 }
@@ -242,8 +284,13 @@ function restorePending() {
     const value = JSON.parse(sessionStorage.getItem(pendingKey()) || 'null');
     if (value && acceptedRpcs.has(value.rpc) && value.args?.p_request_id) {
       if (value.rpc === 'set_shopping_done') {
-        // Upgrade outstanding checkbox write from v7 without changing its UUID.
         checkboxQueue?.importLegacy(value.args);
+        sessionStorage.removeItem(pendingKey());
+        return;
+      }
+      if (value.rpc === 'set_shopping_task_done') {
+        // Preserve the request UUID from old versions with pending task changes.
+        taskQueue?.importLegacy(value.args);
         sessionStorage.removeItem(pendingKey());
         return;
       }
@@ -310,15 +357,18 @@ async function refresh() {
     }
     if (wasDifferent) fillAssignees();
     if (pending?.rpc === 'add_shopping_tasks') $('task-assignee').value = pending.args.p_assignee;
-    if (!pending) notice();
+    if (!pending && !checkboxQueue?.size() && !taskQueue?.size()) notice();
     if (!channel) subscribe(own.list_id);
 
     // New tasks live in a SEPARATE table. A missing migration or task-only error
     // must not break shopping list, existing pushes, or auth.
     try {
+      const taskReadRevision = taskRevision;
       const taskRows = await pagedRead('shopping_tasks', own.list_id);
       if (epoch !== generation) return;
-      tasks = taskRows; tasksFresh = true; tasksError = '';
+      if (taskReadRevision === taskRevision) tasks = taskRows;
+      else scheduleTaskReconcile(); // Old server snapshot cannot undo a new local tap.
+      tasksFresh = true; tasksError = '';
       if (!taskChannel) subscribeTasks(own.list_id);
     } catch (error) {
       if (epoch !== generation) return;
@@ -337,6 +387,7 @@ async function refresh() {
     if (epoch === generation) {
       loading = false; render();
       checkboxQueue?.wake();
+      taskQueue?.wake();
       if (refreshQueued) { refreshQueued = false; setTimeout(refresh, 300); }
     }
   }
@@ -368,6 +419,32 @@ function scheduleShoppingReconcile() {
     void refreshShoppingFast().catch(() => { /* Periodic refresh remains a fallback. */ });
   }, 130);
 }
+// On task writes/realtime, reload ONLY tasks. Do not fetch categories or purchases.
+async function refreshTasksFast() {
+  if (!user || !member || !navigator.onLine) return;
+  const epoch = generation, revision = taskRevision, listId = member.list_id;
+  const rows = await pagedRead('shopping_tasks', listId);
+  if (epoch !== generation || member?.list_id !== listId) return;
+  if (revision !== taskRevision) { scheduleTaskReconcile(); return; }
+  const visuallyChanged = rows.length !== tasks.length || rows.some((row, i) => {
+    const old = tasks[i];
+    return !old || row.id !== old.id || row.title !== old.title ||
+      row.assigned_to !== old.assigned_to || row.created_by !== old.created_by ||
+      row.done !== old.done || row.done_by !== old.done_by;
+  });
+  tasks = rows;
+  tasksFresh = true;
+  tasksError = '';
+  if (visuallyChanged) renderTasks();
+  else status();
+}
+function scheduleTaskReconcile() {
+  if (taskReconcileTimer !== null) return;
+  taskReconcileTimer = setTimeout(() => {
+    taskReconcileTimer = null;
+    void refreshTasksFast().catch(() => { /* Periodic refresh remains a fallback. */ });
+  }, 130);
+}
 function subscribe(listId) {
   const epoch = generation;
   channel = db.channel(`shopping:${listId}`)
@@ -387,8 +464,8 @@ function subscribeCategories(listId) {
 function subscribeTasks(listId) {
   const epoch = generation;
   taskChannel = db.channel(`tasks:${listId}`)
-    .on('postgres_changes', { event:'*', schema:'public', table:'shopping_tasks', filter:`list_id=eq.${listId}` }, () => refresh())
-    .subscribe(state => { if (epoch === generation && state === 'SUBSCRIBED') refresh(); });
+    .on('postgres_changes', { event:'*', schema:'public', table:'shopping_tasks', filter:`list_id=eq.${listId}` }, () => scheduleTaskReconcile())
+    .subscribe(state => { if (epoch === generation && state === 'SUBSCRIBED') scheduleTaskReconcile(); });
 }
 async function sendPending() {
   if (!pending || busy || !fresh || !navigator.onLine || (isTaskPending() && !tasksFresh)) return;
@@ -437,21 +514,24 @@ function setDone(rows, done) {
     renderShopping();
   }
 }
-async function setTaskDone(task) {
-  if (busy || pending || !tasksFresh || !navigator.onLine) return;
-  savePending({ rpc:'set_shopping_task_done', args:{ p_request_id:crypto.randomUUID(), p_task_id:task.id, p_version:task.version, p_done:!task.done } });
-  await sendPending();
+function setTaskDone(task) {
+  if (busy || pending || !tasksFresh || !navigator.onLine || !taskQueue || taskQueue.has(task.id)) return;
+  taskQueue.enqueue({
+    p_request_id:crypto.randomUUID(), p_task_id:task.id, p_version:task.version, p_done:!task.done
+  });
 }
 async function setUser(nextUser) {
   if (user?.id === nextUser?.id) return;
   generation++; loading = false; refreshQueued = false;
   checkboxQueue?.stop(); checkboxQueue = null;
+  taskQueue?.stop(); taskQueue = null;
+  if (taskReconcileTimer !== null) { clearTimeout(taskReconcileTimer); taskReconcileTimer = null; }
   if (shoppingReconcileTimer !== null) { clearTimeout(shoppingReconcileTimer); shoppingReconcileTimer = null; }
   if (channel) { db.removeChannel(channel); channel = null; }
   if (taskChannel) { db.removeChannel(taskChannel); taskChannel = null; }
   if (categoryChannel) { db.removeChannel(categoryChannel); categoryChannel = null; }
   user = nextUser; member = null; members = []; items = []; tasks = []; categories = []; pending = null; categoryDeletePending = null;
-  shoppingRevision++;
+  shoppingRevision++; taskRevision++;
   if (user) checkboxQueue = createCheckboxQueue({
     read:() => localStorage.getItem(`pokupki-checkbox-queue:${url}:${user.id}`),
     write:value => { try { localStorage.setItem(`pokupki-checkbox-queue:${url}:${user.id}`, value); } catch { /* Continue with in-memory queue. */ } },
@@ -472,6 +552,26 @@ async function setUser(nextUser) {
     onDrain:() => {
       if ($('notice').textContent.startsWith('Пока нет подтверждения')) notice();
       if (member && navigator.onLine) scheduleShoppingReconcile();
+    },
+    schedule:callback => requestAnimationFrame(() => setTimeout(callback, 0)),
+  });
+  if (user) taskQueue = createTaskQueue({
+    read:() => { try { return localStorage.getItem(`pokupki-task-queue:${url}:${user.id}`); } catch { return null; } },
+    write:value => { try { localStorage.setItem(`pokupki-task-queue:${url}:${user.id}`, value); } catch { /* Continue with in-memory queue. */ } },
+    send:args => db.rpc('set_shopping_task_done', args),
+    canSend:() => Boolean(user && member && tasksFresh && navigator.onLine && !busy && !pending),
+    actor:() => user?.id,
+    onChange:(entry, phase) => {
+      taskRevision++;
+      if (phase === 'enqueue') paintTaskImmediately(entry.args.p_task_id);
+      else if (phase === 'ack') status();
+      else renderTasks();
+    },
+    onCommit:args => { tasks = applyTaskStatus(tasks,args,user.id,true); taskRevision++; },
+    onProblem:message => { notice(message); if (member && navigator.onLine) scheduleTaskReconcile(); },
+    onDrain:() => {
+      if ($('notice').textContent.startsWith('Пока нет подтверждения выполнения дела')) notice();
+      if (member && navigator.onLine) scheduleTaskReconcile();
     },
     schedule:callback => requestAnimationFrame(() => setTimeout(callback, 0)),
   });
@@ -818,13 +918,13 @@ for (const id of ['items','done-items']) $(id).addEventListener('click', event =
 });
 for (const id of ['vova-tasks','olya-tasks','done-tasks']) $(id).addEventListener('click', event => {
   const button = event.target.closest('[data-task-id]'); if (!button || button.disabled) return;
-  const task = tasks.find(t => t.id === button.dataset.taskId);
+  const task = displayedTasks().find(t => t.id === button.dataset.taskId);
   if (task) setTaskDone(task);
 });
-window.addEventListener('online', () => { checkboxQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); });
+window.addEventListener('online', () => { checkboxQueue?.retry(); taskQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); });
 window.addEventListener('offline', () => { realtime = false; status(); });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { checkboxQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); }
+  if (!document.hidden) { checkboxQueue?.retry(); taskQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); }
 });
 setInterval(() => { if (!document.hidden && user && navigator.onLine) refresh(); }, 30000);
 if (db) {
