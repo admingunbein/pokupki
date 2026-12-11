@@ -9,11 +9,12 @@ const files = (await readdir(join(out, 'assets')))
   .filter(file => /\.(js|css)$/.test(file)).sort();
 if (!files.length) throw Error('Vite JS/CSS assets missing; refusing offline build.');
 const paths = files.map(file => `./assets/${file}`);
-const digest = createHash('sha256').update(paths.join('|')).digest('hex').slice(0,12);
 const path = join(out,'sw.js');
 let sw = await readFile(path,'utf8');
+// Cache version changes for a new JS/CSS build OR when the SW itself changes.
+const digest = createHash('sha256').update(paths.join('|') + '\n' + sw).digest('hex').slice(0,12);
 if (!sw.includes('/* BUILD_ASSETS */')) throw Error('Service worker asset marker missing.');
 sw = sw.replace('/* BUILD_ASSETS */', ', ' + paths.map(x => JSON.stringify(x)).join(', '));
-sw = sw.replace("const CACHE = PREFIX + 'v2';", `const CACHE = PREFIX + 'offline-v3-${digest}';`);
+sw = sw.replace("const CACHE = PREFIX + 'v2';", `const CACHE = PREFIX + 'offline-v4-${digest}';`);
 await writeFile(path,sw);
 console.log(`Offline SW precache: ${paths.length} assets (rev ${digest}).`);
