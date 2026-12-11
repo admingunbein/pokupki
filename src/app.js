@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { parseItems, parseCategoryName, escapeHtml as esc, makeStatusPayload } from './domain.js';
 import { configError } from './config.js';
 import { createSessionRecovery } from './session-recovery.js';
-import { getSwipeProgress, getPageOpacities, swipeShouldSwitch, preferredTaskOwner } from './swipe-pages.js';
+import { getSwipeProgress, getPageOpacities, getPageOffsets, swipeShouldSwitch, preferredTaskOwner } from './swipe-pages.js';
 import './style.css';
 
 const $ = id => document.getElementById(id);
@@ -27,7 +27,7 @@ let channel = null, taskChannel = null, categoryChannel = null;
 let busy = false, loading = false, fresh = false, tasksFresh = false, categoriesFresh = false, realtime = false, selection = false;
 let tasksError = '', categoriesError = '', selected = new Set(), pending = null, generation = 0, refreshQueued = false;
 let authPhase = 'restoring', authRecovery = null;
-let activePage = 'buy', selectedCategory = 'general', categoryCreatePending = null;
+let activePage = 'buy', selectedCategory = 'general', categoryCreatePending = null, categoryDeletePending = null;
 
 function notice(message = '') { $('notice').textContent = message; $('notice').hidden = !message; }
 function isTaskPending() { return Boolean(pending && ['add_shopping_tasks','set_shopping_task_done'].includes(pending.rpc)); }
@@ -52,7 +52,8 @@ function renderCategories() {
   const previousScroll = rail.scrollLeft;
   const sortedCategories = [...categories].sort((a,b) => (a.sort_order ?? 100) - (b.sort_order ?? 100) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
   const allCategories = [{ id: 'general', name: 'Общие' }, ...sortedCategories];
-  rail.innerHTML = allCategories.map(category => `<button type="button" class="category-chip ${category.id === selectedCategory ? 'active' : ''}" data-category="${esc(category.id)}" role="tab" aria-selected="${category.id === selectedCategory}" aria-label="Список ${esc(category.name)}">${esc(category.name)}</button>`).join('') + '<button id="category-add" class="category-add" type="button" aria-label="Добавить категорию">＋</button>';
+  rail.innerHTML = allCategories.map(category => `<button type="button" class="category-chip ${category.id === selectedCategory ? 'active' : ''}" data-category="${esc(category.id)}" role="tab" aria-selected="${category.id === selectedCategory}" aria-label="Список ${esc(category.name)}">${esc(category.name)}</button>`).join('');
+  $('category-delete').hidden = selectedCategory === 'general';
   rail.scrollLeft = previousScroll;
   $('categories-error').textContent = categoriesError;
   $('categories-error').hidden = !categoriesError;
@@ -89,7 +90,7 @@ function status() {
   const buyLocked = !user || !member || busy || !fresh || offline || (selectedCategory !== 'general' && !categoriesFresh);
   const taskLocked = !user || !member || busy || !tasksFresh || offline;
   $('add').disabled = buyLocked || (Boolean(pending) && isTaskPending());
-  $('add').textContent = busy ? 'Сохраняем…' : isBuyPending() ? 'Повторить отправку' : '＋ Добавить';
+  $('add').textContent = busy ? 'Сохраняем…' : pending?.rpc === 'delete_completed_shopping_items' ? 'Повторить удаление' : isBuyPending() ? 'Повторить отправку' : '＋ Добавить';
   $('new-items').readOnly = busy || Boolean(pending);
   $('new-items').required = !isBuyPending();
   $('add-task').disabled = taskLocked || (Boolean(pending) && isBuyPending());
@@ -100,6 +101,11 @@ function status() {
   $('logout').disabled = busy;
   const addCategory = $('category-add');
   if (addCategory) addCategory.disabled = !user || busy || Boolean(pending) || offline || !categoriesFresh;
+  $('category-delete').disabled = !user || busy || Boolean(pending) || offline || !categoriesFresh || selectedCategory === 'general';
+  $('delete-done-all').disabled = buyLocked || Boolean(pending);
+  $('confirm-delete-category').disabled = busy || offline;
+  $('confirm-delete-done').disabled = busy || offline;
+  document.querySelectorAll('.delete-done-item').forEach(el => { el.disabled = buyLocked || Boolean(pending); });
   document.querySelectorAll('.category-chip').forEach(el => { el.disabled = busy || Boolean(pending); });
   $('batch-done').disabled = buyLocked || !selected.size || selected.size > 50 || Boolean(pending);
   $('select-mode').disabled = buyLocked || Boolean(pending);
@@ -141,7 +147,7 @@ function render() {
   $('items').innerHTML = !member ? '<div class="loading">Проверяем доступ…</div>' : active.length
     ? active.map(itemMarkup).join('')
     : '<div class="empty"><strong>Всё под рукой</strong><p>Добавьте то, что нужно купить.</p></div>';
-  $('done-items').innerHTML = done.map(itemMarkup).join('');
+  $('done-items').innerHTML = done.map(item => `<div class="done-item-row">${itemMarkup(item)}<button class="delete-done-item" type="button" data-delete-done="${esc(item.id)}" aria-label="Удалить навсегда: ${esc(item.title)}" title="Удалить навсегда">✕</button></div>`).join('');
   $('completed').hidden = !done.length;
   $('batch-bar').hidden = !selection;
   $('select-mode').textContent = selection ? 'Отменить выбор' : 'Вычеркнуть несколько';
@@ -165,7 +171,7 @@ function render() {
 }
 
 const pendingKey = () => `pokupki-pending:${url}:${user?.id}`;
-const acceptedRpcs = new Set(['add_shopping_items','add_shopping_items_to_category','set_shopping_done','add_shopping_tasks','set_shopping_task_done']);
+const acceptedRpcs = new Set(['add_shopping_items','add_shopping_items_to_category','set_shopping_done','delete_completed_shopping_items','add_shopping_tasks','set_shopping_task_done']);
 function savePending(value) {
   pending = value;
   try { if (value) sessionStorage.setItem(pendingKey(), JSON.stringify(value)); else sessionStorage.removeItem(pendingKey()); }
@@ -184,7 +190,9 @@ function restorePending() {
         $('new-tasks').value = value.args.p_titles.join('\n');
         activatePage('tasks');
       }
-      notice('Предыдущая отправка не подтверждена. Нажмите «Повторить отправку»: второй запрос не создаст дубликаты.');
+      notice(value.rpc === 'delete_completed_shopping_items'
+        ? 'Удаление ещё не подтверждено сервером. Нажмите «Повторить удаление» в форме добавления: повтор безопасен.'
+        : 'Предыдущая отправка не подтверждена. Нажмите «Повторить отправку»: второй запрос не создаст дубликаты.');
     }
   } catch { /* Ignore invalid local state. */ }
 }
@@ -312,7 +320,9 @@ async function sendPending() {
       savePending(null); tasksFresh = false;
       tasksError = 'Нужно применить supabase/002_tasks.sql в Supabase SQL Editor.';
     } else {
-      notice('Сервер не подтвердил отправку. Нажмите «Повторить отправку». Если запрос уже дошёл, второй раз он не выполнится.');
+      notice(request.rpc === 'delete_completed_shopping_items'
+        ? 'Сервер не подтвердил удаление. Нажмите «Повторить удаление» в форме добавления — повтор безопасен.'
+        : 'Сервер не подтвердил отправку. Нажмите «Повторить отправку». Если запрос уже дошёл, второй раз он не выполнится.');
     }
   } finally { busy = false; render(); }
 }
@@ -333,7 +343,7 @@ async function setUser(nextUser) {
   if (channel) { db.removeChannel(channel); channel = null; }
   if (taskChannel) { db.removeChannel(taskChannel); taskChannel = null; }
   if (categoryChannel) { db.removeChannel(categoryChannel); categoryChannel = null; }
-  user = nextUser; member = null; members = []; items = []; tasks = []; categories = []; pending = null;
+  user = nextUser; member = null; members = []; items = []; tasks = []; categories = []; pending = null; categoryDeletePending = null;
   selectedCategory = user ? restoreCategorySelection() : 'general';
   fresh = false; tasksFresh = false; categoriesFresh = false; tasksError = ''; categoriesError = ''; realtime = false;
   selected.clear(); selection = false;
@@ -356,15 +366,17 @@ function schedulePageHeight() {
   heightQueued = true;
   requestAnimationFrame(() => { heightQueued = false; adjustPageHeight(); });
 }
-// Two stacked surfaces crossfade. Unlike a side-by-side slide, no hard edge or
-// half-visible second column can appear while a finger moves across the screen.
-function fadePages(progress, animate = true) {
+// Both pages MOVE with the finger and fade simultaneously. They overlap so no
+// hard split seam appears, while the horizontal travel is clearly visible.
+function moveAndFadePages(progress, animate = true) {
   const t = Math.max(0, Math.min(1, progress));
   const opacities = getPageOpacities(t);
-  for (const [page, opacity] of [['buy-page', opacities.buy], ['tasks-page', opacities.tasks]]) {
+  const offsets = getPageOffsets(t, $('pages-viewport').clientWidth);
+  for (const [page, opacity, x] of [['buy-page', opacities.buy, offsets.buy], ['tasks-page', opacities.tasks, offsets.tasks]]) {
     const el = $(page);
     el.style.transition = animate ? '' : 'none';
     el.style.opacity = String(opacity);
+    el.style.transform = `translate3d(${x}px,0,0)`;
   }
 }
 function activatePage(page) {
@@ -382,12 +394,12 @@ function activatePage(page) {
   }
   document.querySelector('.swipe-hint').textContent = page === 'buy'
     ? 'Смахните влево, чтобы открыть дела' : 'Смахните вправо, чтобы открыть покупки';
-  fadePages(page === 'tasks' ? 1 : 0); schedulePageHeight(); status();
+  moveAndFadePages(page === 'tasks' ? 1 : 0); schedulePageHeight(); status();
 }
 $('dot-buy').addEventListener('click', () => activatePage('buy'));
 $('dot-tasks').addEventListener('click', () => activatePage('tasks'));
 $('pages-viewport').addEventListener('touchstart', event => {
-  if (event.touches.length !== 1 || event.target.closest('.category-strip')) { pageDrag = null; return; }
+  if (event.touches.length !== 1 || event.target.closest('.category-controls')) { pageDrag = null; return; }
   const t = event.touches[0];
   pageDrag = { x:t.clientX, y:t.clientY, dx:0, started:Date.now(), horizontal:false };
 }, { passive:true });
@@ -398,7 +410,7 @@ $('pages-viewport').addEventListener('touchmove', event => {
   if (!pageDrag.horizontal) return;
   event.preventDefault();
   pageDrag.dx = dx;
-  fadePages(getSwipeProgress(activePage, dx, $('pages-viewport').clientWidth), false);
+  moveAndFadePages(getSwipeProgress(activePage, dx, $('pages-viewport').clientWidth), false);
 }, { passive:false });
 function finishPageDrag(cancel = false) {
   if (!pageDrag) return;
@@ -407,7 +419,7 @@ function finishPageDrag(cancel = false) {
   if (!cancel && horizontal && swipeShouldSwitch(activePage, dx, $('pages-viewport').clientWidth, Date.now()-started)) {
     activatePage(activePage === 'buy' ? 'tasks' : 'buy');
   } else {
-    fadePages(activePage === 'tasks' ? 1 : 0);
+    moveAndFadePages(activePage === 'tasks' ? 1 : 0);
   }
 }
 $('pages-viewport').addEventListener('touchend', () => finishPageDrag(), { passive:true });
@@ -428,7 +440,7 @@ function resetPull() {
 }
 document.addEventListener('touchstart', event => {
   if (event.touches.length!==1 || !user || $('shopping').hidden || loading || busy || window.scrollY>5) { pull=null; return; }
-  if (event.target.closest('input,textarea,select,summary,.category-strip') || event.target.closest('button:not(.item)')) { pull=null; return; }
+  if (event.target.closest('input,textarea,select,summary,.category-controls') || event.target.closest('button:not(.item)')) { pull=null; return; }
   const t=event.touches[0]; pull={ x:t.clientX, y:t.clientY, distance:0 };
 }, { passive:true });
 document.addEventListener('touchmove', event => {
@@ -508,11 +520,12 @@ $('add-form').addEventListener('submit', async event => {
   catch (error) { notice(error.message); return; }
   await sendPending();
 });
-// The category rail is a real horizontal scroller, not a page-swipe surface.
+// The category rail scrolls independently; + remains FIXED at the right.
 $('category-strip').addEventListener('click', event => {
   const chip = event.target.closest('[data-category]');
-  if (chip) { if (!busy && !pending) selectCategory(chip.dataset.category); return; }
-  if (!event.target.closest('#category-add')) return;
+  if (chip && !busy && !pending) selectCategory(chip.dataset.category);
+});
+$('category-add').addEventListener('click', () => {
   if (!user || busy || pending || !navigator.onLine || !categoriesFresh) return;
   $('category-name').value = '';
   $('category-dialog-error').textContent = '';
@@ -573,6 +586,82 @@ $('category-form').addEventListener('submit', async event => {
     status();
   }
 });
+// Delete a shared category only after confirmation; the existing FK moves its
+// shopping items (including completed ones) to the virtual «Общие» category.
+$('category-delete').addEventListener('click', () => {
+  if (selectedCategory === 'general' || busy || pending || !navigator.onLine || !categoriesFresh) return;
+  const category = categories.find(c => c.id === selectedCategory);
+  if (!category) return;
+  const count = items.filter(item => item.category_id === category.id).length;
+  categoryDeletePending = { categoryId:category.id, name:category.name, requestId:crypto.randomUUID() };
+  $('category-delete-name').textContent = category.name;
+  $('category-delete-count').textContent = count
+    ? `Все товары (${count}) перейдут в «Общие». Они не будут удалены.`
+    : 'В этой категории нет товаров.';
+  $('category-delete-error').hidden = true;
+  $('category-delete-dialog').showModal();
+});
+$('cancel-delete-category').addEventListener('click', () => {
+  if (!busy) { categoryDeletePending = null; $('category-delete-dialog').close(); }
+});
+$('confirm-delete-category').addEventListener('click', async () => {
+  if (!categoryDeletePending || busy || !navigator.onLine || !categoriesFresh || pending) return;
+  const target = categoryDeletePending;
+  busy = true; status(); $('category-delete-error').hidden = true;
+  try {
+    const { error } = await db.rpc('delete_shopping_category', {
+      p_request_id:target.requestId, p_category_id:target.categoryId
+    });
+    if (error) throw error;
+    categoryDeletePending = null;
+    selectedCategory = 'general'; saveCategorySelection();
+    $('category-delete-dialog').close();
+    await refresh();
+  } catch (error) {
+    $('category-delete-error').textContent = ['42883','PGRST202'].includes(error.code)
+      ? 'Сначала примените supabase/004_delete.sql в Supabase.'
+      : ['42501','22023'].includes(error.code)
+        ? 'Категория уже удалена или нет доступа. Закройте окно и обновите список.'
+        : 'Не удалось подтвердить удаление. Можно повторить: дубликатов не будет.';
+    $('category-delete-error').hidden = false;
+  } finally { busy = false; status(); }
+});
+
+// A checked-off purchase can be deleted individually or all checked-off
+// purchases of the currently selected category can be cleared at once.
+let doneDeletionTargets = [];
+function askDeleteDone(rows) {
+  if (!rows.length || busy || pending || !fresh || !navigator.onLine) return;
+  doneDeletionTargets = rows.map(row => ({ id:row.id, version:row.version }));
+  $('delete-done-message').textContent = rows.length === 1
+    ? `Удалить «${rows[0].title}» навсегда?`
+    : `Удалить купленные товары (${rows.length}) в этой категории навсегда?`;
+  $('delete-done-dialog').showModal();
+}
+$('delete-done-all').addEventListener('click', () => {
+  askDeleteDone(selectedCategoryItems().filter(item => item.done));
+});
+$('done-items').addEventListener('click', event => {
+  const btn = event.target.closest('[data-delete-done]');
+  if (!btn || btn.disabled) return;
+  event.preventDefault(); event.stopPropagation();
+  const row = selectedCategoryItems().find(item => item.id === btn.dataset.deleteDone && item.done);
+  if (row) askDeleteDone([row]);
+});
+$('cancel-delete-done').addEventListener('click', () => {
+  doneDeletionTargets = []; $('delete-done-dialog').close();
+});
+$('confirm-delete-done').addEventListener('click', async () => {
+  if (!doneDeletionTargets.length || busy || pending || !fresh || !navigator.onLine) return;
+  const changes = doneDeletionTargets;
+  doneDeletionTargets = [];
+  $('delete-done-dialog').close();
+  savePending({ rpc:'delete_completed_shopping_items', args:{
+    p_request_id:crypto.randomUUID(), p_changes:changes
+  } });
+  await sendPending();
+});
+
 $('task-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (busy || !tasksFresh || !navigator.onLine || !member || isBuyPending()) return;

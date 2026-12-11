@@ -21,3 +21,11 @@ export function preferredTaskOwner(displayName) {
   if (name === 'оля') return 'Оля';
   return null;
 }
+
+// A visible horizontal travel blended with opacity avoids the hard edge of
+// adjacent full-width pages. Both pages move while stacked in one viewport.
+export function getPageOffsets(progress, viewportWidth) {
+  const t = clamp01(progress);
+  const travel = Math.max(1, viewportWidth) * 0.48;
+  return { buy: t === 0 ? 0 : -t * travel, tasks: (1 - t) * travel };
+}
