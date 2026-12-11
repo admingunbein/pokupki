@@ -195,7 +195,8 @@
 /* Long hold: blur the scene, float the selected purchase, flick it UP. */
 .pickup-gesture{position:fixed;inset:0;z-index:10000;overflow:hidden;touch-action:none}
 .pickup-gesture-glass{position:absolute;inset:0;background:#12243a66;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-.pickup-drop{position:absolute;top:calc(26px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(480px,calc(100vw - 20px));height:148px;border:2px dashed #bce2ce;border-radius:24px;background:#1a7458;color:#fff;font-size:21px;letter-spacing:.5px;font-weight:790;box-shadow:0 14px 45px #06120d66;z-index:2}
+.pickup-drop{position:absolute;top:calc(26px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(480px,calc(100vw - 20px));height:148px;border:2px dashed #bce2ce;border-radius:24px;background:#1a7458;color:#fff;font-size:21px;letter-spacing:.5px;font-weight:790;box-shadow:0 14px 45px #06120d66;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:15px}
+.pickup-drop small{font-size:13px;font-weight:560;letter-spacing:0;opacity:.82;line-height:1.35}
 .pickup-drop.ready{background:#25a477;transform:translateX(-50%) scale(1.035)}
 .pickup-floating{position:absolute;left:0;top:0;width:min(380px,calc(100vw - 32px));min-height:66px;background:#fffdf6;border:1px solid #d5c9b9;border-radius:15px;box-shadow:0 15px 38px #09111b65;display:flex;align-items:center;padding:15px 19px;font-size:18px;font-weight:630;overflow-wrap:anywhere;z-index:3;pointer-events:none;will-change:transform}
 .pickup-cancel{position:absolute;bottom:calc(25px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:4;border:1px solid #ffffff88;border-radius:22px;background:#101b2c88;color:#fff;min-width:100px;min-height:44px}
