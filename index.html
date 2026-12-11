@@ -45,8 +45,9 @@
       <div class="page-indicators" role="group" aria-label="Переключить списки">
         <button id="dot-buy" class="page-dot active" aria-label="Что купить" aria-current="page" type="button"></button>
         <button id="dot-tasks" class="page-dot" aria-label="Что сделать" type="button"></button>
+        <button id="dot-pickup" class="page-dot" aria-label="Что забрать" type="button"></button>
       </div>
-      <div id="pages-viewport" class="pages-viewport" aria-label="Покупки и дела">
+      <div id="pages-viewport" class="pages-viewport" aria-label="Покупки, дела и ПВЗ">
         <div id="pages-track" class="pages-track">
           <section id="buy-page" class="swipe-page buy-page" aria-label="Что купить">
             <div class="page-heading"><h1>Что купить <span id="count" class="count visually-hidden">0</span></h1></div>
@@ -89,11 +90,26 @@
               <div class="composer-bottom"><span id="tasks-hint" class="hint">Через запятую<br>или с новой строки</span><button id="add-task" class="primary" type="submit">＋ Добавить</button></div>
             </form>
           </section>
+          <section id="pickup-page" class="swipe-page pickup-page" aria-label="Что забрать" inert>
+            <div class="page-heading"><h1>Что забрать <span id="pickup-count" class="count">0</span></h1></div>
+            <p class="pickup-explainer">Зажмите товар в «Что купить» и бросьте вверх в ПВЗ. Это тот же товар, поэтому отметки «куплено» совпадают.</p>
+            <p id="pickup-error" class="tasks-error" hidden></p>
+            <div id="pickup-items" class="items pickup-items" aria-label="Товары к получению"></div>
+            <details id="pickup-completed" class="pickup-completed" hidden><summary>Забрано <span id="pickup-done-count">0</span></summary>
+              <div id="pickup-done-items" class="items pickup-items"></div>
+            </details>
+          </section>
         </div>
+      </div>
+      <div id="pickup-gesture" class="pickup-gesture" hidden aria-label="Перемещение в ПВЗ">
+        <div class="pickup-gesture-glass" aria-hidden="true"></div>
+        <button id="pickup-drop" class="pickup-drop" type="button">↑ ОТПРАВИТЬ В ПВЗ</button>
+        <div id="pickup-floating" class="pickup-floating" aria-hidden="true"></div>
+        <button id="pickup-cancel" class="pickup-cancel" type="button">Отмена</button>
       </div>
       <p class="swipe-hint">Смахните влево, чтобы открыть дела</p>
       <div class="account-actions"><button id="logout" class="text-button muted">Выйти из аккаунта</button></div>
-      <p class="footer-note">Списки общие для Вовы и Оли. Изменения хранятся в облаке.</p>
+      <p class="footer-note">Списки общие для Вовы и Оли. Изменения сохраняются и без интернета.</p>
     </section>
 
     <dialog id="category-dialog" class="category-dialog" aria-labelledby="category-dialog-title">

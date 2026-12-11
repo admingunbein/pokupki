@@ -3,8 +3,10 @@ import { createClient } from '@supabase/supabase-js';
 import { parseItems, parseCategoryName, escapeHtml as esc, makeStatusPayload } from './domain.js';
 import { configError } from './config.js';
 import { createSessionRecovery } from './session-recovery.js';
-import { getSwipeProgress, getPageOpacities, getPageOffsets, swipeShouldSwitch, preferredTaskOwner } from './swipe-pages.js';
+import { PAGE_ORDER, pageIndex, pageAfterSwipe, getSwipeProgress, getPageOpacities, getPageOffsets, preferredTaskOwner } from './swipe-pages.js';
 import { applyShoppingStatus } from './shopping-optimistic.js';
+import { createPickupQueue } from './pickup-queue.js';
+import { pickupItems, pickupThrowEligible } from './pickup-state.js';
 import { createCheckboxQueue } from './shopping-status-queue.js';
 import { createTaskQueue } from './task-status-queue.js';
 import { applyTaskStatus } from './task-optimistic.js';
@@ -30,7 +32,7 @@ const db = configured ? createClient(url, key, {
 }) : null;
 
 let user = null, member = null, members = [], items = [], tasks = [], categories = [];
-let channel = null, taskChannel = null, categoryChannel = null;
+let channel = null, taskChannel = null, categoryChannel = null, pickupChannel = null;
 let busy = false, loading = false, fresh = false, tasksFresh = false, categoriesFresh = false, realtime = false, selection = false;
 let tasksError = '', categoriesError = '', selected = new Set(), pending = null, generation = 0, refreshQueued = false;
 let authPhase = 'restoring', authRecovery = null;
@@ -39,6 +41,7 @@ let activePage = 'buy', selectedCategory = 'general', categoryCreatePending = nu
 let checkboxQueue = null, shoppingRevision = 0;
 let taskQueue = null, taskRevision = 0, taskReconcileTimer = null;
 let offlineAddQueue = null, offlineSnapshotAvailable = false;
+let pickupQueue = null, pickupIds = new Set(), pickupRevision = 0, pickupFresh = false, pickupError = '', pickupReconcileTimer = null;
 
 function notice(message = '') { $('notice').textContent = message; $('notice').hidden = !message; }
 const offlineKey = id => `pokupki-offline-v1:${url}:${id}`;
@@ -46,7 +49,7 @@ function saveSnapshot() {
   if (!user || !member || !member.list_id) return;
   try {
     localStorage.setItem(offlineKey(user.id), JSON.stringify({
-      schema:1, userId:user.id, member, members, items, tasks, categories,
+      schema:1, userId:user.id, member, members, items, tasks, categories, pickupIds:[...pickupIds], pickupFresh,
       savedAt:Date.now(), fresh, tasksFresh, categoriesFresh
     }));
     offlineSnapshotAvailable = true;
@@ -75,6 +78,11 @@ function isBuyPending() { return Boolean(pending && !isTaskPending()); }
 function memberId(name) { return members.find(m => m.display_name?.toLowerCase() === name.toLowerCase())?.user_id || ''; }
 function author(id) { return members.find(m => m.user_id === id)?.display_name || 'Участник'; }
 function displayedTasks() { return taskQueue ? taskQueue.project(tasks) : tasks; }
+function displayedPickups() {
+  const projected = checkboxQueue ? checkboxQueue.project(items) : items;
+  const ids = pickupQueue ? pickupQueue.project(pickupIds) : pickupIds;
+  return pickupItems(projected, ids);
+}
 function selectedCategoryItems() {
   const visible = visibleShoppingItems(items, selectedCategory);
   return checkboxQueue ? checkboxQueue.project(visible) : visible;
@@ -128,7 +136,7 @@ function status() {
   const offline = !navigator.onLine;
   // Healthy connectivity, background polling, and ordinary loading NEVER show a banner.
   const message = !configured ? 'Нужна первоначальная настройка.'
-    : offline && user && offlineSnapshotAvailable ? `Без интернета: всё сохраняется на этом iPhone. Ожидают отправки: ${(checkboxQueue?.size() || 0) + (taskQueue?.size() || 0) + (offlineAddQueue?.size() || 0)}.`
+    : offline && user && offlineSnapshotAvailable ? `Без интернета: всё сохраняется на этом iPhone. Ожидают отправки: ${(checkboxQueue?.size() || 0) + (taskQueue?.size() || 0) + (offlineAddQueue?.size() || 0) + (pickupQueue?.size() || 0)}.`
     : offline && user ? 'Нет сети и сохранённой копии списка. Подключитесь один раз к интернету.'
     : !user ? ''
     : !fresh && !loading ? 'Не удалось подключиться к списку покупок. Потяните экран вниз для повтора.'
@@ -159,7 +167,8 @@ function status() {
   $('batch-done').disabled = buyLocked || !selected.size || selected.size > 50 || Boolean(pending);
   $('select-mode').disabled = buyLocked || Boolean(pending);
   // A slow RPC only locks the affected product, not every checkbox on screen.
-  document.querySelectorAll('.buy-item').forEach(el => { el.disabled = buyLocked || Boolean(pending) || checkboxQueue?.has(el.dataset.id); });
+  document.querySelectorAll('.buy-item,.pickup-item').forEach(el => { el.disabled = buyLocked || Boolean(pending) || checkboxQueue?.has(el.dataset.id); });
+  document.querySelectorAll('.pickup-remove').forEach(el => { el.disabled = !user || busy || pickupQueue?.has(el.dataset.pickupRemove); });
   // Only an outstanding task is locked; another task remains immediately tappable.
   document.querySelectorAll('.task-item').forEach(el => { el.disabled = taskLocked || Boolean(pending) || Boolean(taskQueue?.has(el.dataset.taskId)); });
   $('push-enable').disabled = !user || busy || offline || !pushSupportStatus().available;
@@ -169,7 +178,9 @@ function itemMarkup(item) {
   const theme = categoryTheme(item.category_id, categories);
   const label = selectedCategory === ALL_CATEGORY
     ? `<span class="item-category-label">${esc(categoryName(item.category_id, categories))}</span>` : '';
-  return `<button type="button" class="item buy-item ${item.done ? 'done' : ''} ${selected.has(item.id) ? 'selected' : ''}" style="${categoryCss(theme)}" data-id="${esc(item.id)}" aria-label="${esc((selection && !item.done ? 'Выбрать: ' : item.done ? 'Вернуть: ' : 'Куплено: ') + item.title)}" aria-pressed="${selection && !item.done ? selected.has(item.id) : item.done}"><span class="check" aria-hidden="true">${item.done || selected.has(item.id) ? '✓' : ''}</span><span class="item-text"><span class="item-name">${esc(item.title)}</span><span class="item-author">${label}Добавил${author(item.created_by) === 'Оля' ? 'а' : ''}: ${esc(author(item.created_by))}${item.done ? ' · куплено: ' + esc(author(item.done_by)) : ''}</span></span></button>`;
+  const inPickup = (pickupQueue ? pickupQueue.project(pickupIds) : pickupIds).has(item.id)
+    ? '<span class="pvz-label">📦 ПВЗ</span>' : '';
+  return `<button type="button" class="item buy-item ${item.done ? 'done' : ''} ${selected.has(item.id) ? 'selected' : ''}" style="${categoryCss(theme)}" data-id="${esc(item.id)}" aria-label="${esc((selection && !item.done ? 'Выбрать: ' : item.done ? 'Вернуть: ' : 'Куплено: ') + item.title)}" aria-pressed="${selection && !item.done ? selected.has(item.id) : item.done}"><span class="check" aria-hidden="true">${item.done || selected.has(item.id) ? '✓' : ''}</span><span class="item-text"><span class="item-name">${esc(item.title)}</span><span class="item-author">${label}${inPickup}Добавил${author(item.created_by) === 'Оля' ? 'а' : ''}: ${esc(author(item.created_by))}${item.done ? ' · куплено: ' + esc(author(item.done_by)) : ''}</span></span></button>`;
 }
 function taskMarkup(task) {
   return `<button type="button" class="item task-item ${task.done ? 'done' : ''}" data-task-id="${esc(task.id)}" aria-label="${esc((task.done ? 'Вернуть задачу: ' : 'Выполнено: ') + task.title)}" aria-pressed="${task.done}"><span class="check" aria-hidden="true">${task.done ? '✓' : ''}</span><span class="item-text"><span class="item-name">${esc(task.title)}</span><span class="item-author">Добавил${author(task.created_by) === 'Оля' ? 'а' : ''}: ${esc(author(task.created_by))}${task.done ? ' · выполнил' + (author(task.done_by) === 'Оля' ? 'а' : '') + ': ' + esc(author(task.done_by)) : ''}</span></span></button>`;
@@ -218,6 +229,23 @@ function renderShopping() {
   $('selected-count').textContent = selected.size ? `Выбрано: ${selected.size} из 50` : 'Выберите товары';
   status();
   schedulePageHeight();
+}
+function pickupMarkup(item) {
+  const theme = categoryTheme(item.category_id, categories);
+  return `<div class="pickup-row" style="${categoryCss(theme)}"><button type="button" class="item pickup-item ${item.done ? 'done' : ''}" data-id="${esc(item.id)}" aria-label="${esc((item.done ? 'Вернуть в покупки: ' : 'Отметить купленным: ')+item.title)}" aria-pressed="${item.done}"><span class="check" aria-hidden="true">${item.done ? '✓' : ''}</span><span class="item-text"><span class="item-name">${esc(item.title)}</span><span class="item-author">${esc(categoryName(item.category_id,categories))} · ${esc(author(item.created_by))}</span></span></button><button type="button" class="pickup-remove" data-pickup-remove="${esc(item.id)}" aria-label="Убрать «${esc(item.title)}» из ПВЗ, сохранить в покупках" title="Убрать из ПВЗ">✕</button></div>`;
+}
+function renderPickup() {
+  const visible = displayedPickups();
+  const active = visible.filter(row => !row.done), done = visible.filter(row => row.done);
+  $('pickup-count').textContent = String(active.length);
+  $('pickup-done-count').textContent = String(done.length);
+  $('pickup-items').innerHTML = active.length ? active.map(pickupMarkup).join('')
+    : '<div class="pickup-empty"><strong>ПВЗ пока пуст</strong>Зажмите покупку и бросьте вверх в «Отправить в ПВЗ».</div>';
+  $('pickup-done-items').innerHTML = done.map(pickupMarkup).join('');
+  $('pickup-completed').hidden = !done.length;
+  $('pickup-error').textContent = pickupError;
+  $('pickup-error').hidden = !pickupError;
+  status(); schedulePageHeight();
 }
 function renderTasks() {
   const visibleTasks = displayedTasks();
@@ -277,6 +305,7 @@ function render() {
   renderCategories();
   renderShopping();
   renderTasks();
+  renderPickup();
 }
 
 // Move ONE affected product between the existing DOM lists without rebuilding
@@ -286,7 +315,7 @@ function paintCheckboxImmediately(id) {
   const item = selectedCategoryItems().find(row => row.id === id);
   const old = [...document.querySelectorAll('#items .buy-item,#done-items .buy-item')]
     .find(button => button.dataset.id === id);
-  if (!item || !old) { renderShopping(); return; }
+  if (!item || !old) { renderShopping(); renderPickup(); return; }
   const wrapper = old.closest('.done-item-row') || old;
   wrapper.remove();
   const destination = item.done ? $('done-items') : $('items');
@@ -301,6 +330,7 @@ function paintCheckboxImmediately(id) {
   $('done-count').textContent = completed.length;
   $('completed').hidden = completed.length === 0;
   if (!active.length) $('items').innerHTML = '<div class="empty"><strong>Всё под рукой</strong><p>Добавьте то, что нужно купить.</p></div>';
+  renderPickup();
   status();
   schedulePageHeight();
 }
@@ -346,7 +376,7 @@ async function pagedRead(table, listId) {
   let rows = [], offset = 0;
   while (true) {
     const { data, error } = await db.from(table).select('*').eq('list_id', listId)
-      .order('created_at', { ascending: true }).order('id', { ascending: true }).range(offset, offset + 499);
+      .order('created_at', { ascending: true }).order(table === 'shopping_pickups' ? 'item_id' : 'id', { ascending: true }).range(offset, offset + 499);
     if (error) throw error;
     rows.push(...data);
     if (data.length < 500) break;
@@ -365,6 +395,7 @@ async function refresh() {
     const own = roster.find(m => m.user_id === user.id);
     if (!own) {
       member = null; members = []; items = []; tasks = []; categories = [];
+      pickupIds = new Set(); pickupFresh = false;
       offlineSnapshotAvailable = false;
       try { localStorage.removeItem(offlineKey(user.id)); } catch {}
       throw new Error('NO_ACCESS');
@@ -393,9 +424,24 @@ async function refresh() {
         : 'Категории сейчас недоступны. Потяните экран вниз, чтобы повторить.';
       // Preserve the last successfully loaded categories; no destructive fallback.
     }
+    // PVZ is a reference table, never duplicate shopping items.
+    try {
+      const atRevision = pickupRevision;
+      const pvzRows = await pagedRead('shopping_pickups', own.list_id);
+      if (epoch !== generation) return;
+      if (atRevision === pickupRevision) pickupIds = new Set(pvzRows.map(row => row.item_id));
+      else schedulePickupReconcile();
+      pickupFresh = true; pickupError = '';
+      if (!pickupChannel) subscribePickups(own.list_id);
+    } catch (error) {
+      if (epoch !== generation) return;
+      pickupError = ['42P01','PGRST205'].includes(error.code)
+        ? 'Для страницы ПВЗ нужно выполнить supabase/007_pickups.sql.'
+        : 'Не удалось обновить ПВЗ, показываем сохранённый список.';
+    }
     if (wasDifferent) fillAssignees();
     if (pending?.rpc === 'add_shopping_tasks') $('task-assignee').value = pending.args.p_assignee;
-    if (!pending && !checkboxQueue?.size() && !taskQueue?.size()) notice();
+    if (!pending && !checkboxQueue?.size() && !taskQueue?.size() && !pickupQueue?.size()) notice();
     if (!channel) subscribe(own.list_id);
 
     // New tasks live in a SEPARATE table. A missing migration or task-only error
@@ -428,6 +474,7 @@ async function refresh() {
       offlineAddQueue?.wake();
       checkboxQueue?.wake();
       taskQueue?.wake();
+      pickupQueue?.wake();
       if (refreshQueued) { refreshQueued = false; setTimeout(refresh, 300); }
     }
   }
@@ -449,7 +496,7 @@ async function refreshShoppingFast() {
   items = mergeLocalRows(rows, offlineAddQueue?.rows('shopping',user.id,listId) || []);
   fresh = true;
   saveSnapshot();
-  if (visuallyChanged) renderShopping();
+  if (visuallyChanged) { renderShopping(); renderPickup(); }
   else status();
 }
 let shoppingReconcileTimer = null;
@@ -486,6 +533,28 @@ function scheduleTaskReconcile() {
     taskReconcileTimer = null;
     void refreshTasksFast().catch(() => { /* Periodic refresh remains a fallback. */ });
   }, 130);
+}
+async function refreshPickupsFast() {
+  if (!user || !member || !navigator.onLine) return;
+  const epoch=generation, revision=pickupRevision, listId=member.list_id;
+  const rows=await pagedRead('shopping_pickups',listId);
+  if (epoch!==generation || member?.list_id!==listId) return;
+  if (revision!==pickupRevision) {schedulePickupReconcile();return;}
+  pickupIds = new Set(rows.map(row=>row.item_id));
+  pickupFresh=true;pickupError='';saveSnapshot();renderPickup();pickupQueue?.wake();
+}
+function schedulePickupReconcile() {
+  if (pickupReconcileTimer!==null) return;
+  pickupReconcileTimer=setTimeout(()=>{
+    pickupReconcileTimer=null;
+    void refreshPickupsFast().catch(()=>{});
+  },130);
+}
+function subscribePickups(listId) {
+  const epoch=generation;
+  pickupChannel=db.channel(`pickup:${listId}`)
+    .on('postgres_changes',{event:'*',schema:'public',table:'shopping_pickups',filter:`list_id=eq.${listId}`},()=>schedulePickupReconcile())
+    .subscribe(state=>{if(epoch===generation && state==='SUBSCRIBED') schedulePickupReconcile();});
 }
 function subscribe(listId) {
   const epoch = generation;
@@ -562,25 +631,34 @@ function setTaskDone(task) {
     p_request_id:crypto.randomUUID(), p_task_id:task.id, p_version:task.version, p_done:!task.done
   })) status();
 }
+function setPickup(itemId,wantPickup) {
+  if (!user || !member || !pickupQueue || busy || pending || !fresh || pickupQueue.has(itemId)) return false;
+  if (!items.some(item=>item.id===itemId)) return false;
+  return pickupQueue.enqueue({p_request_id:crypto.randomUUID(),p_item_id:itemId,p_pickup:wantPickup});
+}
 async function setUser(nextUser) {
   if (user?.id === nextUser?.id) return;
   generation++; loading = false; refreshQueued = false;
   checkboxQueue?.stop(); checkboxQueue = null;
   taskQueue?.stop(); taskQueue = null;
+  pickupQueue?.stop(); pickupQueue = null;
   offlineAddQueue?.stop(); offlineAddQueue = null;
   if (taskReconcileTimer !== null) { clearTimeout(taskReconcileTimer); taskReconcileTimer = null; }
   if (shoppingReconcileTimer !== null) { clearTimeout(shoppingReconcileTimer); shoppingReconcileTimer = null; }
+  if (pickupReconcileTimer !== null) { clearTimeout(pickupReconcileTimer); pickupReconcileTimer = null; }
   if (channel) { db.removeChannel(channel); channel = null; }
   if (taskChannel) { db.removeChannel(taskChannel); taskChannel = null; }
   if (categoryChannel) { db.removeChannel(categoryChannel); categoryChannel = null; }
-  user = nextUser; member = null; members = []; items = []; tasks = []; categories = []; pending = null; categoryDeletePending = null;
+  if (pickupChannel) { db.removeChannel(pickupChannel); pickupChannel = null; }
+  user = nextUser; member = null; members = []; items = []; tasks = []; categories = []; pickupIds = new Set(); pending = null; categoryDeletePending = null;
   const cached = user ? loadSnapshot(user.id) : null;
   offlineSnapshotAvailable = Boolean(cached);
   if (cached) {
     member = cached.member; members = cached.members;
     items = cached.items; tasks = cached.tasks; categories = cached.categories;
+    pickupIds = new Set(Array.isArray(cached.pickupIds) ? cached.pickupIds : []);
   }
-  shoppingRevision++; taskRevision++;
+  shoppingRevision++; taskRevision++; pickupRevision++; pickupFresh = Boolean(cached?.pickupFresh); pickupError='';
   if (user) checkboxQueue = createCheckboxQueue({
     read:() => localStorage.getItem(`pokupki-checkbox-queue:${url}:${user.id}`),
     write:value => localStorage.setItem(`pokupki-checkbox-queue:${url}:${user.id}`, value),
@@ -594,7 +672,7 @@ async function setUser(nextUser) {
       } else if (phase === 'ack') {
         // Only item versions changed. The displayed checkbox is already right.
         status();
-      } else renderShopping();
+      } else { renderShopping(); renderPickup(); }
     },
     onCommit:args => { items = applyShoppingStatus(items,args.p_changes,args.p_done,user.id,true); shoppingRevision++; saveSnapshot(); },
     onProblem:message => { notice(message); if (member && navigator.onLine) scheduleShoppingReconcile(); },
@@ -624,6 +702,18 @@ async function setUser(nextUser) {
     },
     schedule:callback => requestAnimationFrame(() => setTimeout(callback, 0)),
   });
+  if (user) pickupQueue = createPickupQueue({
+    read:()=>localStorage.getItem(`pokupki-pickup-queue:${url}:${user.id}`),
+    write:value=>localStorage.setItem(`pokupki-pickup-queue:${url}:${user.id}`,value),
+    send:args=>db.rpc('set_shopping_pickup',args),
+    canSend:entry=>Boolean(user && member && pickupFresh && fresh && navigator.onLine && !busy && !pending &&
+      !offlineAddQueue?.hasRow('shopping',entry.args.p_item_id)),
+    onChange:(entry,phase)=>{pickupRevision++; if(phase!=='ack') {renderShopping();renderPickup();} else status();},
+    onCommit:args=>{if(args.p_pickup)pickupIds.add(args.p_item_id);else pickupIds.delete(args.p_item_id);pickupRevision++;saveSnapshot();},
+    onProblem:message=>{notice(message);if(navigator.onLine)schedulePickupReconcile();},
+    onDrain:()=>{if(navigator.onLine)schedulePickupReconcile();},
+    schedule:callback=>requestAnimationFrame(()=>setTimeout(callback,0)),
+  });
   if (user) offlineAddQueue = createOfflineAddQueue({
     read:() => localStorage.getItem(`pokupki-add-queue:${url}:${user.id}`),
     write:value => persistQueueValue(`pokupki-add-queue:${url}:${user.id}`,value),
@@ -631,7 +721,7 @@ async function setUser(nextUser) {
     canSend:() => Boolean(user && member && navigator.onLine && !busy && !pending),
     onEnqueue:entry => {
       mergeQueuedAdditions();
-      if (entry.kind === 'shopping') { shoppingRevision++; renderShopping(); }
+      if (entry.kind === 'shopping') { shoppingRevision++; renderShopping(); renderPickup(); }
       else { taskRevision++; renderTasks(); }
     },
     onCommit:entry => {
@@ -641,16 +731,16 @@ async function setUser(nextUser) {
         items = items.map(row => ids.has(row.id) && row.version === 1
           ? { ...row, category_id: entry.args.p_category_id } : row);
         shoppingRevision++;
-        renderShopping();
+        renderShopping(); renderPickup();
       }
       // The local rows retain their server-accepted UUIDs. Checkboxes may now sync.
       saveSnapshot(); status();
-      checkboxQueue?.wake(); taskQueue?.wake();
+      checkboxQueue?.wake(); taskQueue?.wake(); pickupQueue?.wake();
       if (entry.kind === 'shopping') scheduleShoppingReconcile();
       else scheduleTaskReconcile();
     },
     onProblem:message => { notice(message); status(); },
-    onDrain:() => { checkboxQueue?.wake(); taskQueue?.wake(); if (navigator.onLine) {scheduleShoppingReconcile(); scheduleTaskReconcile();} },
+    onDrain:() => { checkboxQueue?.wake(); taskQueue?.wake(); pickupQueue?.wake(); if (navigator.onLine) {scheduleShoppingReconcile(); scheduleTaskReconcile();} },
     schedule:callback => requestAnimationFrame(() => setTimeout(callback,0)),
   });
   mergeQueuedAdditions();
@@ -664,11 +754,124 @@ async function setUser(nextUser) {
   if (user) { restorePending(); offlineAddQueue?.wake(); checkboxQueue?.wake(); taskQueue?.wake(); await refresh(); }
 }
 
+// Long-press one active purchase. Native scroll/page-swipe cancels the hold.
+// Once held, a brisk UP motion flies into the visible top drop zone.
+let pickupHold = null, suppressBuyClickUntil = 0;
+function positionFloating(x,y) {
+  const floating=$('pickup-floating');
+  if (!pickupHold?.rect)return;
+  floating.style.transform=`translate3d(${x-pickupHold.startX}px,${y-pickupHold.startY}px,0)`;
+}
+function showPickupGesture() {
+  if (!pickupHold || pickupHold.active) return;
+  const item=items.find(row=>row.id===pickupHold.itemId);
+  if (!item || pickupQueue?.has(item.id)) {pickupHold=null;return;}
+  if ((pickupQueue ? pickupQueue.project(pickupIds) : pickupIds).has(item.id)) {
+    pickupHold=null;notice('Эта покупка уже находится в «Что забрать».');return;
+  }
+  pickupHold.active=true;pickupHold.activatedAt=Date.now();
+  pageDrag=null;pull=null;resetPull();
+  const rect=pickupHold.rect, floating=$('pickup-floating');
+  floating.textContent=item.title;
+  floating.style.left=`${rect.left}px`;
+  floating.style.top=`${rect.top}px`;
+  floating.style.width=`${rect.width}px`;
+  floating.style.transform='translate3d(0,0,0)';
+  $('pickup-drop').classList.remove('ready');
+  $('pickup-gesture').dataset.itemId=pickupHold.itemId;
+  $('pickup-gesture').hidden=false;
+}
+function closePickupGesture() {
+  if(pickupHold?.timer)clearTimeout(pickupHold.timer);
+  pickupHold=null;$('pickup-gesture').hidden=true;delete $('pickup-gesture').dataset.itemId;
+  $('pickup-drop').classList.remove('ready');
+}
+function confirmPickupGesture() {
+  const id=pickupHold?.itemId;
+  if (!id || !setPickup(id,true)) {
+    closePickupGesture();
+    notice('ПВЗ не изменён: проверьте, сохранён ли список на этом iPhone.');
+    return;
+  }
+  // Finish the throw visually into the box. Membership is already queued
+  // durably; animation timing never determines whether the edit is saved.
+  const floating=$('pickup-floating'), drop=$('pickup-drop');
+  const dropRect=drop.getBoundingClientRect();
+  const destinationX=dropRect.left+dropRect.width/2-floating.offsetWidth/2-parseFloat(floating.style.left);
+  const destinationY=dropRect.top+dropRect.height/2-floating.offsetHeight/2-parseFloat(floating.style.top);
+  if (typeof floating.animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const animation=floating.animate([
+      {transform:floating.style.transform,opacity:1},
+      {transform:`translate3d(${destinationX}px,${destinationY}px,0) scale(.32)`,opacity:0}
+    ],{duration:230,easing:'cubic-bezier(.15,.83,.3,1)',fill:'forwards'});
+    animation.onfinish=()=>{animation.cancel();closePickupGesture();};
+  } else closePickupGesture();
+}
+for (const containerId of ['items','done-items']) $(containerId).addEventListener('touchstart',event=>{
+  if(event.touches.length!==1 || selection || !user || !member || !fresh) return;
+  const button=event.target.closest('.buy-item');
+  if(!button || button.disabled || pickupQueue?.has(button.dataset.id))return;
+  const t=event.touches[0];
+  const rect=button.getBoundingClientRect();
+  closePickupGesture();
+  pickupHold={itemId:button.dataset.id,startX:t.clientX,startY:t.clientY,
+    lastX:t.clientX,lastY:t.clientY,rect,active:false,timer:null,activatedAt:0};
+  pickupHold.timer=setTimeout(showPickupGesture,440);
+},{passive:true});
+document.addEventListener('touchmove',event=>{
+  if(!pickupHold || event.touches.length!==1)return;
+  const t=event.touches[0], dx=t.clientX-pickupHold.startX,dy=t.clientY-pickupHold.startY;
+  if(!pickupHold.active){
+    if(Math.hypot(dx,dy)>11)closePickupGesture();
+    return;
+  }
+  event.preventDefault();
+  pickupHold.lastX=t.clientX;pickupHold.lastY=t.clientY;
+  positionFloating(t.clientX,t.clientY);
+  const drop=$('pickup-drop').getBoundingClientRect();
+  $('pickup-drop').classList.toggle('ready',t.clientY<drop.bottom+24 || dy< -110);
+},{passive:false,capture:true});
+document.addEventListener('touchend',event=>{
+  if(!pickupHold)return;
+  if(!pickupHold.active){closePickupGesture();return;}
+  suppressBuyClickUntil=Date.now()+650;
+  const t=event.changedTouches?.[0];
+  if(!t){closePickupGesture();return;}
+  const dy=t.clientY-pickupHold.startY;
+  const elapsed=Math.max(1,Date.now()-pickupHold.activatedAt);
+  const drop=$('pickup-drop').getBoundingClientRect();
+  const targetHit=t.clientY<drop.bottom+24;
+  if(pickupThrowEligible(dy,dy/elapsed,targetHit)) confirmPickupGesture();
+  else {
+    // Keep an accessible tap target visible when the throw missed.
+    positionFloating(pickupHold.startX,pickupHold.startY);
+    $('pickup-drop').classList.remove('ready');
+    pickupHold.active=false;
+    pickupHold=null;
+  }
+},{capture:true,passive:true});
+document.addEventListener('touchcancel',()=>closePickupGesture(),{capture:true,passive:true});
+$('pickup-drop').addEventListener('click',()=>{
+  // Even if touchend released without a fling, this remains a fallback button.
+  const id=pickupHold?.itemId || $('pickup-gesture').dataset.itemId;
+  closePickupGesture();
+  delete $('pickup-gesture').dataset.itemId;
+  if(id && !setPickup(id,true)) notice('Не удалось отправить в ПВЗ.');
+});
+$('pickup-cancel').addEventListener('click',()=>{closePickupGesture();delete $('pickup-gesture').dataset.itemId;});
+for (const containerId of ['items','done-items']) $(containerId).addEventListener('contextmenu',event=>{
+  const button=event.target.closest('.buy-item');
+  if(!button || selection || button.disabled)return;
+  event.preventDefault();
+  pickupHold={itemId:button.dataset.id,rect:button.getBoundingClientRect(),
+    startX:button.getBoundingClientRect().left,startY:button.getBoundingClientRect().top,active:false};
+  showPickupGesture();
+});
 // Move the entire page (title + list + composer) with touch, not just the items.
 let pageDrag = null;
 function adjustPageHeight() {
   if ($('shopping').hidden) return;
-  const page = $(activePage === 'buy' ? 'buy-page' : 'tasks-page');
+  const page = $(`${activePage}-page`);
   $('pages-viewport').style.height = `${Math.ceil(page.scrollHeight) + 2}px`;
 }
 let heightQueued = false;
@@ -677,68 +880,59 @@ function schedulePageHeight() {
   heightQueued = true;
   requestAnimationFrame(() => { heightQueued = false; adjustPageHeight(); });
 }
-// Both pages MOVE with the finger and fade simultaneously. They overlap so no
-// hard split seam appears, while the horizontal travel is clearly visible.
 function moveAndFadePages(progress, animate = true) {
-  const t = Math.max(0, Math.min(1, progress));
-  const opacities = getPageOpacities(t);
-  const offsets = getPageOffsets(t, $('pages-viewport').clientWidth);
-  for (const [page, opacity, x] of [['buy-page', opacities.buy, offsets.buy], ['tasks-page', opacities.tasks, offsets.tasks]]) {
-    const el = $(page);
+  const opacities = getPageOpacities(progress);
+  const offsets = getPageOffsets(progress, $('pages-viewport').clientWidth);
+  for (const page of PAGE_ORDER) {
+    const el = $(`${page}-page`);
     el.style.transition = animate ? '' : 'none';
-    el.style.opacity = String(opacity);
-    el.style.transform = `translate3d(${x}px,0,0)`;
+    el.style.opacity = String(opacities[page]);
+    el.style.transform = `translate3d(${offsets[page]}px,0,0)`;
   }
 }
 function activatePage(page) {
-  if (!['buy','tasks'].includes(page)) return;
-  activePage = page;
-  $('buy-page').inert = page !== 'buy';
-  $('tasks-page').inert = page !== 'tasks';
-  $('buy-page').style.pointerEvents = page === 'buy' ? '' : 'none';
-  $('tasks-page').style.pointerEvents = page === 'tasks' ? 'auto' : 'none';
-  for (const [name, key] of [['buy','buy'],['tasks','tasks']]) {
-    const dot = $(`dot-${key}`);
-    dot.classList.toggle('active', page === name);
-    if (page === name) dot.setAttribute('aria-current', 'page');
+  if (!PAGE_ORDER.includes(page)) return;
+  activePage=page;
+  for (const name of PAGE_ORDER) {
+    const el=$(`${name}-page`), dot=$(`dot-${name}`);
+    el.inert=page!==name;
+    el.style.pointerEvents=page===name?'auto':'none';
+    dot.classList.toggle('active',page===name);
+    if(page===name)dot.setAttribute('aria-current','page');
     else dot.removeAttribute('aria-current');
   }
-  document.querySelector('.swipe-hint').textContent = page === 'buy'
-    ? 'Смахните влево, чтобы открыть дела' : 'Смахните вправо, чтобы открыть покупки';
-  moveAndFadePages(page === 'tasks' ? 1 : 0); schedulePageHeight(); status();
+  document.querySelector('.swipe-hint').textContent=page==='buy'
+    ? 'Смахните влево, чтобы открыть дела'
+    : page==='tasks' ? 'Смахните влево к ПВЗ или вправо к покупкам'
+    : 'Смахните вправо, чтобы открыть дела';
+  moveAndFadePages(pageIndex(page));schedulePageHeight();status();
 }
-$('dot-buy').addEventListener('click', () => activatePage('buy'));
-$('dot-tasks').addEventListener('click', () => activatePage('tasks'));
+for(const page of PAGE_ORDER) $(`dot-${page}`).addEventListener('click',()=>activatePage(page));
 $('pages-viewport').addEventListener('touchstart', event => {
-  if (event.touches.length !== 1 || event.target.closest('.category-controls')) { pageDrag = null; return; }
-  const t = event.touches[0];
-  pageDrag = { x:t.clientX, y:t.clientY, dx:0, started:Date.now(), horizontal:false };
-}, { passive:true });
+  if (event.touches.length!==1 || event.target.closest('.category-controls') || !($('pickup-gesture').hidden)) {pageDrag=null;return;}
+  const t=event.touches[0];pageDrag={x:t.clientX,y:t.clientY,dx:0,started:Date.now(),horizontal:false};
+},{passive:true});
 $('pages-viewport').addEventListener('touchmove', event => {
-  if (!pageDrag || event.touches.length !== 1) return;
-  const t = event.touches[0], dx = t.clientX-pageDrag.x, dy = t.clientY-pageDrag.y;
-  if (!pageDrag.horizontal && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)*1.25) pageDrag.horizontal = true;
-  if (!pageDrag.horizontal) return;
-  event.preventDefault();
-  pageDrag.dx = dx;
-  moveAndFadePages(getSwipeProgress(activePage, dx, $('pages-viewport').clientWidth), false);
-}, { passive:false });
-function finishPageDrag(cancel = false) {
-  if (!pageDrag) return;
-  const { horizontal, dx, started } = pageDrag;
-  pageDrag = null;
-  if (!cancel && horizontal && swipeShouldSwitch(activePage, dx, $('pages-viewport').clientWidth, Date.now()-started)) {
-    activatePage(activePage === 'buy' ? 'tasks' : 'buy');
-  } else {
-    moveAndFadePages(activePage === 'tasks' ? 1 : 0);
-  }
+  if (!pageDrag || event.touches.length!==1 || pickupHold?.active) return;
+  const t=event.touches[0], dx=t.clientX-pageDrag.x, dy=t.clientY-pageDrag.y;
+  if (!pageDrag.horizontal && Math.abs(dx)>12 && Math.abs(dx)>Math.abs(dy)*1.25)pageDrag.horizontal=true;
+  if (!pageDrag.horizontal)return;
+  event.preventDefault();pageDrag.dx=dx;
+  moveAndFadePages(getSwipeProgress(activePage,dx,$('pages-viewport').clientWidth),false);
+},{passive:false});
+function finishPageDrag(cancel=false) {
+  if(!pageDrag)return;
+  const {horizontal,dx,started}=pageDrag;pageDrag=null;
+  if(!cancel && horizontal)activatePage(pageAfterSwipe(activePage,dx,$('pages-viewport').clientWidth,Date.now()-started));
+  else moveAndFadePages(pageIndex(activePage));
 }
-$('pages-viewport').addEventListener('touchend', () => finishPageDrag(), { passive:true });
-$('pages-viewport').addEventListener('touchcancel', () => finishPageDrag(true), { passive:true });
+$('pages-viewport').addEventListener('touchend',()=>finishPageDrag(),{passive:true});
+$('pages-viewport').addEventListener('touchcancel',()=>finishPageDrag(true),{passive:true});
 window.addEventListener('resize', schedulePageHeight);
 if ('ResizeObserver' in window) {
   new ResizeObserver(schedulePageHeight).observe($('buy-page'));
   new ResizeObserver(schedulePageHeight).observe($('tasks-page'));
+  new ResizeObserver(schedulePageHeight).observe($('pickup-page'));
 }
 
 // Pull-to-refresh on iPhone replaces the old round refresh button.
@@ -755,7 +949,7 @@ document.addEventListener('touchstart', event => {
   const t=event.touches[0]; pull={ x:t.clientX, y:t.clientY, distance:0 };
 }, { passive:true });
 document.addEventListener('touchmove', event => {
-  if (!pull || event.touches.length!==1 || pageDrag?.horizontal) return;
+  if (!pull || event.touches.length!==1 || pageDrag?.horizontal || pickupHold?.active) return;
   const t=event.touches[0], dy=t.clientY-pull.y, dx=t.clientX-pull.x;
   if (dy<14 || dy<Math.abs(dx)*1.3) return;
   event.preventDefault();
@@ -769,7 +963,7 @@ document.addEventListener('touchmove', event => {
 }, { passive:false });
 document.addEventListener('touchend', async () => {
   if (!pull) return;
-  const shouldRefresh=pulling && pull.distance>=92;
+  const shouldRefresh=pulling && pull.distance>=92 && !pickupHold?.active && $('pickup-gesture').hidden;
   pull=null;
   if (shouldRefresh) {
     $('pull-indicator').textContent='Обновляем…';
@@ -808,7 +1002,7 @@ for (const [id, change, success] of [
 }
 if (!pushSupportStatus().available) pushStatus.textContent = pushSupportStatus().reason;
 $('logout').addEventListener('click', async () => {
-  const unsynced = (offlineAddQueue?.size() || 0) + (checkboxQueue?.size() || 0) + (taskQueue?.size() || 0) + Number(Boolean(pending));
+  const unsynced = (offlineAddQueue?.size() || 0) + (checkboxQueue?.size() || 0) + (taskQueue?.size() || 0) + (pickupQueue?.size() || 0) + Number(Boolean(pending));
   if (unsynced && !window.confirm(`Есть несинхронизированные изменения (${unsynced}). Выход удалит их с этого iPhone. Всё равно выйти?`)) return;
   try {
     const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
@@ -825,7 +1019,7 @@ $('logout').addEventListener('click', async () => {
   if (previousId) {
     try { localStorage.removeItem(authStorageKey); } catch { /* Offline logout cannot contact Supabase. */ }
     try {
-      for (const prefix of ['pokupki-offline-v1','pokupki-add-queue','pokupki-checkbox-queue','pokupki-task-queue','pokupki-pending'])
+      for (const prefix of ['pokupki-offline-v1','pokupki-add-queue','pokupki-checkbox-queue','pokupki-task-queue','pokupki-pickup-queue','pokupki-pending'])
         localStorage.removeItem(`${prefix}:${url}:${previousId}`);
     } catch { /* Keep signed-out UI hidden if storage is unavailable. */ }
   }
@@ -1002,6 +1196,7 @@ $('task-form').addEventListener('submit', async event => {
 $('select-mode').addEventListener('click', () => { selection = !selection; selected.clear(); render(); });
 $('batch-done').addEventListener('click', () => setDone(items.filter(i => selected.has(i.id) && !i.done), true));
 for (const id of ['items','done-items']) $(id).addEventListener('click', event => {
+  if (Date.now() < suppressBuyClickUntil) return;
   const button = event.target.closest('[data-id]'); if (!button || button.disabled) return;
   const item = selectedCategoryItems().find(i => i.id === button.dataset.id); if (!item) return;
   if (selection && !item.done) {
@@ -1011,15 +1206,22 @@ for (const id of ['items','done-items']) $(id).addEventListener('click', event =
     render();
   } else setDone([item], !item.done);
 });
+for(const id of ['pickup-items','pickup-done-items']) $(id).addEventListener('click',event=>{
+  const remove=event.target.closest('[data-pickup-remove]');
+  if(remove){event.preventDefault();event.stopPropagation();if(!remove.disabled)setPickup(remove.dataset.pickupRemove,false);return;}
+  const button=event.target.closest('.pickup-item');if(!button || button.disabled)return;
+  const item=displayedPickups().find(row=>row.id===button.dataset.id);
+  if(item)setDone([item],!item.done);
+});
 for (const id of ['vova-tasks','olya-tasks','done-tasks']) $(id).addEventListener('click', event => {
   const button = event.target.closest('[data-task-id]'); if (!button || button.disabled) return;
   const task = displayedTasks().find(t => t.id === button.dataset.taskId);
   if (task) setTaskDone(task);
 });
-window.addEventListener('online', () => { offlineAddQueue?.retry(); checkboxQueue?.retry(); taskQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); });
+window.addEventListener('online', () => { offlineAddQueue?.retry(); checkboxQueue?.retry(); taskQueue?.retry(); pickupQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); });
 window.addEventListener('offline', () => { realtime = false; status(); });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { offlineAddQueue?.retry(); checkboxQueue?.retry(); taskQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); }
+  if (!document.hidden) { offlineAddQueue?.retry(); checkboxQueue?.retry(); taskQueue?.retry(); pickupQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); }
 });
 setInterval(() => { if (!document.hidden && user && navigator.onLine) refresh(); }, 30000);
 if (db) {

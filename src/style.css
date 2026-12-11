@@ -174,3 +174,35 @@
 
 /* v7.1: eliminate legacy touch click delay and unnecessary tap flash. */
 #shopping .buy-item{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+
+/* v8: Third shared page, separate references to the original shopping items. */
+.pickup-page{opacity:0;pointer-events:none;z-index:3}
+#shopping .pickup-page .page-heading h1{color:#875729}
+.pickup-page .count{background:#ffead2;color:#875729}
+.pickup-explainer{margin:0 0 18px;font-size:14px;color:#786955;line-height:1.55}
+.pickup-page .items{border-color:#e4d8c5;background:#fffaf4}
+.pickup-page .pickup-row{display:flex;align-items:stretch;background:var(--category-bg,#fff7ed);border-bottom:1px solid var(--category-border,#e3d6c5)}
+.pickup-page .pickup-row:last-child{border-bottom:0}
+.pickup-page .pickup-item{min-width:0;flex:1;background:transparent;border:0;touch-action:manipulation;min-height:74px;padding:15px 11px}
+.pickup-page .pickup-row .item-name{color:#3f3026}
+.pickup-page .pickup-item.done .check{background:#875729;border-color:#875729}
+.pickup-page .pickup-remove{flex:0 0 46px;min-height:52px;background:transparent;border:0;color:#7e705f;font-size:18px;border-left:1px solid var(--category-border,#e3d6c5)}
+.pickup-page .pickup-empty{padding:42px 18px;color:#786955;text-align:center}
+.pickup-page .pickup-empty strong{display:block;color:#54412d;font-size:19px;margin-bottom:8px}
+.pickup-page .pickup-completed{margin-top:22px;color:#875729}
+.pickup-page .pickup-completed summary{padding:12px 0;min-height:44px}
+
+/* Long hold: blur the scene, float the selected purchase, flick it UP. */
+.pickup-gesture{position:fixed;inset:0;z-index:10000;overflow:hidden;touch-action:none}
+.pickup-gesture-glass{position:absolute;inset:0;background:#12243a66;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.pickup-drop{position:absolute;top:calc(26px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(380px,calc(100vw - 32px));height:106px;border:2px dashed #bce2ce;border-radius:22px;background:#1a7458;color:#fff;font-size:19px;letter-spacing:.5px;font-weight:790;box-shadow:0 14px 45px #06120d66;z-index:2}
+.pickup-drop.ready{background:#25a477;transform:translateX(-50%) scale(1.035)}
+.pickup-floating{position:absolute;left:0;top:0;width:min(380px,calc(100vw - 32px));min-height:66px;background:#fffdf6;border:1px solid #d5c9b9;border-radius:15px;box-shadow:0 15px 38px #09111b65;display:flex;align-items:center;padding:15px 19px;font-size:18px;font-weight:630;overflow-wrap:anywhere;z-index:3;pointer-events:none;will-change:transform}
+.pickup-cancel{position:absolute;bottom:calc(25px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:4;border:1px solid #ffffff88;border-radius:22px;background:#101b2c88;color:#fff;min-width:100px;min-height:44px}
+@media (prefers-reduced-motion:reduce){.pickup-floating{transition:none!important}}
+
+/* Clear membership hint without replacing the category color. */
+#shopping .buy-page .pvz-label{display:inline-block;font-size:12px;color:#245a47;font-weight:720;margin-right:8px}
+#shopping .buy-page .pvz-label::after{content:'·';margin-left:7px;color:#748195}
+/* Suppress iOS text-selection/callout while intentionally long-pressing a row. */
+#shopping .buy-item{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
