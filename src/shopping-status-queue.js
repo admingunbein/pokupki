@@ -19,7 +19,7 @@ export function createCheckboxQueue({ read, write, send, canSend, actor, onChang
   let retryTimer = null;
   let failures = 0;
   let scheduled = false;
-  const persist = () => write(JSON.stringify(entries));
+  const persist = () => { try { write(JSON.stringify(entries)); return true; } catch { onProblem('Память iPhone переполнена: не удалось сохранить изменение без интернета.'); return false; } };
   const has = id => entries.some(entry => entry.args.p_changes.some(row => row.id === id));
   const project = rows => entries.reduce((result, entry) =>
     applyShoppingStatus(result, entry.args.p_changes, entry.args.p_done, actor()), rows);
@@ -30,7 +30,7 @@ export function createCheckboxQueue({ read, write, send, canSend, actor, onChang
     if (args.p_changes.some(change => has(change.id))) return false;
     const entry = { rpc:'set_shopping_done', args };
     entries.push(entry);
-    persist(); // Store before showing unconfirmed changes.
+    if (!persist()) { entries.pop(); return false; } // Must survive restart before display.
     onChange(entry, 'enqueue');
     wake();
     return true;

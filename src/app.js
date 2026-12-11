@@ -8,6 +8,8 @@ import { applyShoppingStatus } from './shopping-optimistic.js';
 import { createCheckboxQueue } from './shopping-status-queue.js';
 import { createTaskQueue } from './task-status-queue.js';
 import { applyTaskStatus } from './task-optimistic.js';
+import { createOfflineAddQueue } from './offline-add-queue.js';
+import { readOfflineSnapshot, mergeLocalRows, offlineSessionId } from './offline-state.js';
 import { ALL_CATEGORY, GENERAL_CATEGORY, categoryTheme, categoryCss, categoryName, visibleShoppingItems, targetCategoryForAdd, mayDeleteCategory } from './category-view.js';
 import './style.css';
 
@@ -36,8 +38,38 @@ let activePage = 'buy', selectedCategory = 'general', categoryCreatePending = nu
 // An in-flight status change is displayed immediately, without waiting for the network.
 let checkboxQueue = null, shoppingRevision = 0;
 let taskQueue = null, taskRevision = 0, taskReconcileTimer = null;
+let offlineAddQueue = null, offlineSnapshotAvailable = false;
 
 function notice(message = '') { $('notice').textContent = message; $('notice').hidden = !message; }
+const offlineKey = id => `pokupki-offline-v1:${url}:${id}`;
+function saveSnapshot() {
+  if (!user || !member || !member.list_id) return;
+  try {
+    localStorage.setItem(offlineKey(user.id), JSON.stringify({
+      schema:1, userId:user.id, member, members, items, tasks, categories,
+      savedAt:Date.now(), fresh, tasksFresh, categoriesFresh
+    }));
+    offlineSnapshotAvailable = true;
+  } catch { notice('Память iPhone переполнена: изменения могут не сохраниться после закрытия приложения. Освободите место.'); }
+}
+function loadSnapshot(userId) {
+  try { return readOfflineSnapshot(localStorage.getItem(offlineKey(userId)), userId); }
+  catch { return null; }
+}
+function cachedSignedInUser() {
+  if (!configured) return null;
+  try {
+    const id = offlineSessionId(localStorage.getItem(authStorageKey));
+    return id && loadSnapshot(id) ? {id} : null;
+  } catch { return null; }
+}
+function mergeQueuedAdditions() {
+  if (!user || !member || !offlineAddQueue) return;
+  items = mergeLocalRows(items, offlineAddQueue.rows('shopping',user.id,member.list_id));
+  tasks = mergeLocalRows(tasks, offlineAddQueue.rows('task',user.id,member.list_id));
+}
+function persistQueueValue(key, value) { localStorage.setItem(key, value); }
+
 function isTaskPending() { return Boolean(pending && ['add_shopping_tasks','set_shopping_task_done'].includes(pending.rpc)); }
 function isBuyPending() { return Boolean(pending && !isTaskPending()); }
 function memberId(name) { return members.find(m => m.display_name?.toLowerCase() === name.toLowerCase())?.user_id || ''; }
@@ -96,15 +128,16 @@ function status() {
   const offline = !navigator.onLine;
   // Healthy connectivity, background polling, and ordinary loading NEVER show a banner.
   const message = !configured ? 'Нужна первоначальная настройка.'
-    : offline && user ? 'Нет сети. Изменения сейчас недоступны.'
+    : offline && user && offlineSnapshotAvailable ? `Без интернета: всё сохраняется на этом iPhone. Ожидают отправки: ${(checkboxQueue?.size() || 0) + (taskQueue?.size() || 0) + (offlineAddQueue?.size() || 0)}.`
+    : offline && user ? 'Нет сети и сохранённой копии списка. Подключитесь один раз к интернету.'
     : !user ? ''
     : !fresh && !loading ? 'Не удалось подключиться к списку покупок. Потяните экран вниз для повтора.'
     : '';
   $('status').textContent = message;
   $('status').hidden = !message;
   $('status').dataset.state = message ? 'offline' : '';
-  const buyLocked = !user || !member || busy || !fresh || offline || (mayDeleteCategory(selectedCategory) && !categoriesFresh);
-  const taskLocked = !user || !member || busy || !tasksFresh || offline;
+  const buyLocked = !user || !member || busy || !fresh || (mayDeleteCategory(selectedCategory) && !categoriesFresh);
+  const taskLocked = !user || !member || busy || !tasksFresh;
   $('add').disabled = buyLocked || (Boolean(pending) && isTaskPending());
   $('add').textContent = busy ? 'Сохраняем…' : pending?.rpc === 'delete_completed_shopping_items' ? 'Повторить удаление' : isBuyPending() ? 'Повторить отправку' : '＋ Добавить';
   $('new-items').readOnly = busy || Boolean(pending);
@@ -117,11 +150,11 @@ function status() {
   $('logout').disabled = busy;
   const addCategory = $('category-add');
   if (addCategory) addCategory.disabled = !user || busy || Boolean(pending) || offline || !categoriesFresh;
-  $('category-delete').disabled = !user || busy || Boolean(pending) || Boolean(checkboxQueue?.size()) || offline || !categoriesFresh || !mayDeleteCategory(selectedCategory);
-  $('delete-done-all').disabled = buyLocked || Boolean(pending) || Boolean(checkboxQueue?.size());
+  $('category-delete').disabled = !user || busy || Boolean(pending) || (Boolean(checkboxQueue?.size()) || Boolean(offlineAddQueue?.size())) || offline || !categoriesFresh || !mayDeleteCategory(selectedCategory);
+  $('delete-done-all').disabled = buyLocked || offline || Boolean(pending) || Boolean(checkboxQueue?.size()) || Boolean(offlineAddQueue?.size());
   $('confirm-delete-category').disabled = busy || offline;
   $('confirm-delete-done').disabled = busy || offline;
-  document.querySelectorAll('.delete-done-item').forEach(el => { el.disabled = buyLocked || Boolean(pending) || checkboxQueue?.has(el.dataset.deleteDone); });
+  document.querySelectorAll('.delete-done-item').forEach(el => { el.disabled = buyLocked || offline || Boolean(pending) || checkboxQueue?.has(el.dataset.deleteDone) || Boolean(offlineAddQueue?.size()); });
   document.querySelectorAll('.category-chip').forEach(el => { el.disabled = busy || Boolean(pending); });
   $('batch-done').disabled = buyLocked || !selected.size || selected.size > 50 || Boolean(pending);
   $('select-mode').disabled = buyLocked || Boolean(pending);
@@ -129,8 +162,8 @@ function status() {
   document.querySelectorAll('.buy-item').forEach(el => { el.disabled = buyLocked || Boolean(pending) || checkboxQueue?.has(el.dataset.id); });
   // Only an outstanding task is locked; another task remains immediately tappable.
   document.querySelectorAll('.task-item').forEach(el => { el.disabled = taskLocked || Boolean(pending) || Boolean(taskQueue?.has(el.dataset.taskId)); });
-  $('push-enable').disabled = !user || busy || !pushSupportStatus().available;
-  $('push-disable').disabled = !user || busy || !pushSupportStatus().available;
+  $('push-enable').disabled = !user || busy || offline || !pushSupportStatus().available;
+  $('push-disable').disabled = !user || busy || offline || !pushSupportStatus().available;
 }
 function itemMarkup(item) {
   const theme = categoryTheme(item.category_id, categories);
@@ -330,14 +363,19 @@ async function refresh() {
     if (rosterError) throw rosterError;
     if (epoch !== generation) return;
     const own = roster.find(m => m.user_id === user.id);
-    if (!own) { member = null; items = []; tasks = []; throw new Error('NO_ACCESS'); }
+    if (!own) {
+      member = null; members = []; items = []; tasks = []; categories = [];
+      offlineSnapshotAvailable = false;
+      try { localStorage.removeItem(offlineKey(user.id)); } catch {}
+      throw new Error('NO_ACCESS');
+    }
     const readRevision = shoppingRevision;
     const rows = await pagedRead('shopping_items', own.list_id);
     if (epoch !== generation) return;
     const wasDifferent = member?.list_id !== own.list_id;
     members = roster; member = own;
     // Do not overwrite a newer local mutation with a read started before it.
-    if (readRevision === shoppingRevision) { items = rows; fresh = true; }
+    if (readRevision === shoppingRevision) { items = mergeLocalRows(rows, offlineAddQueue?.rows('shopping',user.id,own.list_id) || []); fresh = true; }
     showOwnTasksFirst();
     try {
       const categoryRows = await pagedRead('shopping_categories', own.list_id);
@@ -349,7 +387,7 @@ async function refresh() {
       if (!categoryChannel) subscribeCategories(own.list_id);
     } catch (error) {
       if (epoch !== generation) return;
-      categoriesFresh = false;
+      if (!offlineSnapshotAvailable) categoriesFresh = false;
       categoriesError = error.code === '42P01' || error.code === 'PGRST205' || /shopping_categories/.test(error.message || '')
         ? 'Для категорий сначала нужно применить supabase/003_categories.sql. Общие покупки продолжают работать.'
         : 'Категории сейчас недоступны. Потяните экран вниз, чтобы повторить.';
@@ -366,26 +404,28 @@ async function refresh() {
       const taskReadRevision = taskRevision;
       const taskRows = await pagedRead('shopping_tasks', own.list_id);
       if (epoch !== generation) return;
-      if (taskReadRevision === taskRevision) tasks = taskRows;
+      if (taskReadRevision === taskRevision) tasks = mergeLocalRows(taskRows, offlineAddQueue?.rows('task',user.id,own.list_id) || []);
       else scheduleTaskReconcile(); // Old server snapshot cannot undo a new local tap.
       tasksFresh = true; tasksError = '';
       if (!taskChannel) subscribeTasks(own.list_id);
     } catch (error) {
       if (epoch !== generation) return;
-      tasksFresh = false;
+      if (!offlineSnapshotAvailable) tasksFresh = false;
       tasksError = error.code === '42P01' || error.code === 'PGRST205' || /shopping_tasks/.test(error.message || '')
         ? 'Для списка дел ещё нужно применить supabase/002_tasks.sql в SQL Editor. Покупки продолжают работать.'
         : 'Не удалось загрузить дела. Проверьте подключение и потяните вниз для повторной попытки.';
     }
   } catch (error) {
     if (epoch !== generation) return;
-    fresh = false; tasksFresh = false;
+    // A temporary connection failure must not discard a previously verified offline snapshot.
+    if (!offlineSnapshotAvailable || error.message === 'NO_ACCESS') { fresh = false; tasksFresh = false; }
     notice(error.message === 'NO_ACCESS'
       ? 'Этот аккаунт ещё не подключён к общему списку.'
-      : 'Не удалось получить свежий список. Проверьте интернет или состояние базы в Supabase, затем потяните экран вниз.');
+      : offlineSnapshotAvailable ? 'Связи с сервером пока нет. Показываем сохранённую копию; изменения отправятся при подключении.' : 'Не удалось получить свежий список. Проверьте интернет или состояние базы в Supabase, затем потяните экран вниз.');
   } finally {
     if (epoch === generation) {
-      loading = false; render();
+      loading = false; saveSnapshot(); render();
+      offlineAddQueue?.wake();
       checkboxQueue?.wake();
       taskQueue?.wake();
       if (refreshQueued) { refreshQueued = false; setTimeout(refresh, 300); }
@@ -406,8 +446,9 @@ async function refreshShoppingFast() {
     return !old || row.id !== old.id || row.title !== old.title ||
       row.category_id !== old.category_id || row.done !== old.done || row.done_by !== old.done_by;
   });
-  items = rows;
+  items = mergeLocalRows(rows, offlineAddQueue?.rows('shopping',user.id,listId) || []);
   fresh = true;
+  saveSnapshot();
   if (visuallyChanged) renderShopping();
   else status();
 }
@@ -432,8 +473,9 @@ async function refreshTasksFast() {
       row.assigned_to !== old.assigned_to || row.created_by !== old.created_by ||
       row.done !== old.done || row.done_by !== old.done_by;
   });
-  tasks = rows;
+  tasks = mergeLocalRows(rows, offlineAddQueue?.rows('task',user.id,listId) || []);
   tasksFresh = true;
+  saveSnapshot();
   tasksError = '';
   if (visuallyChanged) renderTasks();
   else status();
@@ -500,7 +542,7 @@ async function sendPending() {
   } finally { busy = false; render(); checkboxQueue?.wake(); }
 }
 function setDone(rows, done) {
-  if (busy || pending || !fresh || !navigator.onLine || !checkboxQueue) return;
+  if (busy || pending || !fresh || !checkboxQueue) return;
   if (!rows.length || rows.length > 50) { notice('Выберите от 1 до 50 товаров.'); return; }
   const args = makeStatusPayload(rows, done, crypto.randomUUID());
   // Save before paint; do not make a network call during the tap event.
@@ -515,31 +557,38 @@ function setDone(rows, done) {
   }
 }
 function setTaskDone(task) {
-  if (busy || pending || !tasksFresh || !navigator.onLine || !taskQueue || taskQueue.has(task.id)) return;
-  taskQueue.enqueue({
+  if (busy || pending || !tasksFresh || !taskQueue || taskQueue.has(task.id)) return;
+  if (!taskQueue.enqueue({
     p_request_id:crypto.randomUUID(), p_task_id:task.id, p_version:task.version, p_done:!task.done
-  });
+  })) status();
 }
 async function setUser(nextUser) {
   if (user?.id === nextUser?.id) return;
   generation++; loading = false; refreshQueued = false;
   checkboxQueue?.stop(); checkboxQueue = null;
   taskQueue?.stop(); taskQueue = null;
+  offlineAddQueue?.stop(); offlineAddQueue = null;
   if (taskReconcileTimer !== null) { clearTimeout(taskReconcileTimer); taskReconcileTimer = null; }
   if (shoppingReconcileTimer !== null) { clearTimeout(shoppingReconcileTimer); shoppingReconcileTimer = null; }
   if (channel) { db.removeChannel(channel); channel = null; }
   if (taskChannel) { db.removeChannel(taskChannel); taskChannel = null; }
   if (categoryChannel) { db.removeChannel(categoryChannel); categoryChannel = null; }
   user = nextUser; member = null; members = []; items = []; tasks = []; categories = []; pending = null; categoryDeletePending = null;
+  const cached = user ? loadSnapshot(user.id) : null;
+  offlineSnapshotAvailable = Boolean(cached);
+  if (cached) {
+    member = cached.member; members = cached.members;
+    items = cached.items; tasks = cached.tasks; categories = cached.categories;
+  }
   shoppingRevision++; taskRevision++;
   if (user) checkboxQueue = createCheckboxQueue({
     read:() => localStorage.getItem(`pokupki-checkbox-queue:${url}:${user.id}`),
-    write:value => { try { localStorage.setItem(`pokupki-checkbox-queue:${url}:${user.id}`, value); } catch { /* Continue with in-memory queue. */ } },
+    write:value => localStorage.setItem(`pokupki-checkbox-queue:${url}:${user.id}`, value),
     send:args => db.rpc('set_shopping_done', args),
-    canSend:() => Boolean(user && member && fresh && navigator.onLine && !busy && !pending),
+    canSend:entry => Boolean(user && member && fresh && navigator.onLine && !busy && !pending && !entry.args.p_changes.some(row => offlineAddQueue?.hasRow('shopping', row.id))),
     actor:() => user?.id,
     onChange:(entry, phase) => {
-      shoppingRevision++;
+      shoppingRevision++; // The small status request is already durably queued; no whole-list write during a tap.
       if (phase === 'enqueue' && entry.args.p_changes.length === 1 && !selection) {
         paintCheckboxImmediately(entry.args.p_changes[0].id);
       } else if (phase === 'ack') {
@@ -547,7 +596,7 @@ async function setUser(nextUser) {
         status();
       } else renderShopping();
     },
-    onCommit:args => { items = applyShoppingStatus(items,args.p_changes,args.p_done,user.id,true); shoppingRevision++; },
+    onCommit:args => { items = applyShoppingStatus(items,args.p_changes,args.p_done,user.id,true); shoppingRevision++; saveSnapshot(); },
     onProblem:message => { notice(message); if (member && navigator.onLine) scheduleShoppingReconcile(); },
     onDrain:() => {
       if ($('notice').textContent.startsWith('Пока нет подтверждения')) notice();
@@ -557,17 +606,17 @@ async function setUser(nextUser) {
   });
   if (user) taskQueue = createTaskQueue({
     read:() => { try { return localStorage.getItem(`pokupki-task-queue:${url}:${user.id}`); } catch { return null; } },
-    write:value => { try { localStorage.setItem(`pokupki-task-queue:${url}:${user.id}`, value); } catch { /* Continue with in-memory queue. */ } },
+    write:value => localStorage.setItem(`pokupki-task-queue:${url}:${user.id}`, value),
     send:args => db.rpc('set_shopping_task_done', args),
-    canSend:() => Boolean(user && member && tasksFresh && navigator.onLine && !busy && !pending),
+    canSend:entry => Boolean(user && member && tasksFresh && navigator.onLine && !busy && !pending && !offlineAddQueue?.hasRow('task', entry.args.p_task_id)),
     actor:() => user?.id,
     onChange:(entry, phase) => {
-      taskRevision++;
+      taskRevision++; // Keep taps synchronous and cheap; the queue persists before painting.
       if (phase === 'enqueue') paintTaskImmediately(entry.args.p_task_id);
       else if (phase === 'ack') status();
       else renderTasks();
     },
-    onCommit:args => { tasks = applyTaskStatus(tasks,args,user.id,true); taskRevision++; },
+    onCommit:args => { tasks = applyTaskStatus(tasks,args,user.id,true); taskRevision++; saveSnapshot(); },
     onProblem:message => { notice(message); if (member && navigator.onLine) scheduleTaskReconcile(); },
     onDrain:() => {
       if ($('notice').textContent.startsWith('Пока нет подтверждения выполнения дела')) notice();
@@ -575,13 +624,44 @@ async function setUser(nextUser) {
     },
     schedule:callback => requestAnimationFrame(() => setTimeout(callback, 0)),
   });
+  if (user) offlineAddQueue = createOfflineAddQueue({
+    read:() => localStorage.getItem(`pokupki-add-queue:${url}:${user.id}`),
+    write:value => persistQueueValue(`pokupki-add-queue:${url}:${user.id}`,value),
+    send:entry => db.rpc(entry.kind === 'shopping' ? 'add_shopping_items_offline' : 'add_shopping_tasks_offline', entry.args),
+    canSend:() => Boolean(user && member && navigator.onLine && !busy && !pending),
+    onEnqueue:entry => {
+      mergeQueuedAdditions();
+      if (entry.kind === 'shopping') { shoppingRevision++; renderShopping(); }
+      else { taskRevision++; renderTasks(); }
+    },
+    onCommit:entry => {
+      // A removed category is reconciled to General without losing additions.
+      if (entry.kind === 'shopping') {
+        const ids = new Set(entry.args.p_entries.map(row => row.id));
+        items = items.map(row => ids.has(row.id) && row.version === 1
+          ? { ...row, category_id: entry.args.p_category_id } : row);
+        shoppingRevision++;
+        renderShopping();
+      }
+      // The local rows retain their server-accepted UUIDs. Checkboxes may now sync.
+      saveSnapshot(); status();
+      checkboxQueue?.wake(); taskQueue?.wake();
+      if (entry.kind === 'shopping') scheduleShoppingReconcile();
+      else scheduleTaskReconcile();
+    },
+    onProblem:message => { notice(message); status(); },
+    onDrain:() => { checkboxQueue?.wake(); taskQueue?.wake(); if (navigator.onLine) {scheduleShoppingReconcile(); scheduleTaskReconcile();} },
+    schedule:callback => requestAnimationFrame(() => setTimeout(callback,0)),
+  });
+  mergeQueuedAdditions();
   selectedCategory = user ? restoreCategorySelection() : 'general';
-  fresh = false; tasksFresh = false; categoriesFresh = false; tasksError = ''; categoriesError = ''; realtime = false;
+  fresh = Boolean(cached?.fresh); tasksFresh = Boolean(cached?.tasksFresh); categoriesFresh = Boolean(cached?.categoriesFresh); tasksError = ''; categoriesError = ''; realtime = false;
   selected.clear(); selection = false;
   $('new-items').value = ''; $('new-tasks').value = ''; $('task-assignee').innerHTML = '';
+  if (cached) fillAssignees();
   notice(); $('shopping').hidden = !user; $('top-header').hidden = Boolean(user);
   activatePage('buy'); render();
-  if (user) { restorePending(); await refresh(); }
+  if (user) { restorePending(); offlineAddQueue?.wake(); checkboxQueue?.wake(); taskQueue?.wake(); await refresh(); }
 }
 
 // Move the entire page (title + list + composer) with touch, not just the items.
@@ -728,6 +808,8 @@ for (const [id, change, success] of [
 }
 if (!pushSupportStatus().available) pushStatus.textContent = pushSupportStatus().reason;
 $('logout').addEventListener('click', async () => {
+  const unsynced = (offlineAddQueue?.size() || 0) + (checkboxQueue?.size() || 0) + (taskQueue?.size() || 0) + Number(Boolean(pending));
+  if (unsynced && !window.confirm(`Есть несинхронизированные изменения (${unsynced}). Выход удалит их с этого iPhone. Всё равно выйти?`)) return;
   try {
     const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
     const sub = await reg?.pushManager?.getSubscription();
@@ -736,21 +818,31 @@ $('logout').addEventListener('click', async () => {
       await db.functions.invoke('shopping-push-register', { body: { action: 'unsubscribe', endpoint: sub.endpoint } });
     }
   } catch { /* Sign-out still works offline. */ }
-  await db.auth.signOut({ scope:'local' }); await setUser(null);
+  const previousId = user?.id;
+  try { if (previousId) sessionStorage.removeItem(pendingKey()); } catch {}
+  try { await db.auth.signOut({ scope:'local' }); }
+  catch { /* Offline sign-out still clears this device's cached list. */ }
+  if (previousId) {
+    try { localStorage.removeItem(authStorageKey); } catch { /* Offline logout cannot contact Supabase. */ }
+    try {
+      for (const prefix of ['pokupki-offline-v1','pokupki-add-queue','pokupki-checkbox-queue','pokupki-task-queue','pokupki-pending'])
+        localStorage.removeItem(`${prefix}:${url}:${previousId}`);
+    } catch { /* Keep signed-out UI hidden if storage is unavailable. */ }
+  }
+  await setUser(null);
 });
 $('add-form').addEventListener('submit', async event => {
   event.preventDefault();
-  if (busy || !fresh || !navigator.onLine || !member || isTaskPending()) return;
+  if (busy || !fresh || !member || isTaskPending()) return;
   if (pending) { await sendPending(); return; }
   try {
     const titles = parseItems($('new-items').value);
     const target = targetCategoryForAdd(selectedCategory);
-    savePending(target === GENERAL_CATEGORY
-      ? { rpc:'add_shopping_items', args:{ p_request_id:crypto.randomUUID(), p_titles:titles } }
-      : { rpc:'add_shopping_items_to_category', args:{ p_request_id:crypto.randomUUID(), p_titles:titles, p_category_id:target } });
-  }
-  catch (error) { notice(error.message); return; }
-  await sendPending();
+    const args = { p_request_id:crypto.randomUUID(), p_entries:titles.map(title => ({id:crypto.randomUUID(),title})),
+      p_category_id:target === GENERAL_CATEGORY ? null : target };
+    if (!offlineAddQueue?.enqueue('shopping', args)) throw new Error('Не удалось сохранить добавление на iPhone. Проверьте доступную память.');
+    $('new-items').value = '';
+  } catch (error) { notice(error.message); }
 });
 // The category rail scrolls independently; + remains FIXED at the right.
 $('category-strip').addEventListener('click', event => {
@@ -897,12 +989,15 @@ $('confirm-delete-done').addEventListener('click', async () => {
 
 $('task-form').addEventListener('submit', async event => {
   event.preventDefault();
-  if (busy || !tasksFresh || !navigator.onLine || !member || isBuyPending()) return;
+  if (busy || !tasksFresh || !member || isBuyPending()) return;
   if (pending) { await sendPending(); return; }
   try {
-    savePending({ rpc:'add_shopping_tasks', args:{ p_request_id:crypto.randomUUID(), p_titles:parseItems($('new-tasks').value), p_assignee:$('task-assignee').value } });
-  } catch (error) { notice(error.message); return; }
-  await sendPending();
+    const titles = parseItems($('new-tasks').value);
+    const args = {p_request_id:crypto.randomUUID(),p_entries:titles.map(title => ({id:crypto.randomUUID(), title})),
+      p_assignee:$('task-assignee').value};
+    if (!offlineAddQueue?.enqueue('task',args)) throw new Error('Не удалось сохранить дело на iPhone. Проверьте доступную память.');
+    $('new-tasks').value = '';
+  } catch (error) { notice(error.message); }
 });
 $('select-mode').addEventListener('click', () => { selection = !selection; selected.clear(); render(); });
 $('batch-done').addEventListener('click', () => setDone(items.filter(i => selected.has(i.id) && !i.done), true));
@@ -921,10 +1016,10 @@ for (const id of ['vova-tasks','olya-tasks','done-tasks']) $(id).addEventListene
   const task = displayedTasks().find(t => t.id === button.dataset.taskId);
   if (task) setTaskDone(task);
 });
-window.addEventListener('online', () => { checkboxQueue?.retry(); taskQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); });
+window.addEventListener('online', () => { offlineAddQueue?.retry(); checkboxQueue?.retry(); taskQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); });
 window.addEventListener('offline', () => { realtime = false; status(); });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { checkboxQueue?.retry(); taskQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); }
+  if (!document.hidden) { offlineAddQueue?.retry(); checkboxQueue?.retry(); taskQueue?.retry(); if (authRecovery?.mode === 'retry') authRecovery.retry(); else refresh(); }
 });
 setInterval(() => { if (!document.hidden && user && navigator.onLine) refresh(); }, 30000);
 if (db) {
@@ -942,6 +1037,12 @@ if (db) {
       $('auth-retry').hidden = mode !== 'retry';
       $('auth-use-login').hidden = mode !== 'retry';
       status();
+      if (mode === 'retry' && !user) {
+        const cachedUser = cachedSignedInUser();
+        if (cachedUser) queueMicrotask(() => {
+          if (!user && authRecovery?.mode === 'retry') authRecovery.acceptUser(cachedUser);
+        });
+      }
     },
   });
   $('auth-retry').addEventListener('click', () => authRecovery.retry());
