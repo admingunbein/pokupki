@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { advanceCompletedPurchaseCount, readCompletedPurchaseCount, CELEBRATION_INTERVAL } from '../src/celebration-progress.js';
 
 const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
@@ -43,21 +43,32 @@ test('counter is isolated per account and list, persistent after restart', () =>
   assert.match(app,/pokupki-celebration-v1:\$\{url\}:\$\{member\.list_id\}:\$\{user\.id\}/);
   assert.match(app,/localStorage\.getItem\(storageKey\)/);
   assert.match(app,/localStorage\.setItem\(storageKey, String\(result\.total\)\)/);
-  assert.match(app,/stopPurchaseCelebration\(\);\s*celebrationFallbackCount = 0;\s*clearPrivateSticker\(user\?\.id\);\s*generation\+\+/);
+  assert.match(app,/stopPurchaseCelebration\(\);\s*clearPrivateStickers\(\);\s*celebrationFallbackCount = 0;\s*generation\+\+/);
 });
 test('decorative overlay does not block iPhone gestures or shopping UI', () => {
   assert.match(html,/id="purchase-celebration"[^>]*hidden aria-hidden="true"/);
   assert.match(html,/id="celebration-hearts"/);
+  assert.match(html,/<img class="celebration-olya"/);
+  assert.match(html,/<img class="celebration-vova"/);
+  assert.match(html,/<img class="celebration-couple"/);
+  assert.match(html,/<img class="celebration-olya-gabi"/);
+  assert.match(html,/<img class="celebration-vova-green"/);
   assert.match(style,/\.purchase-celebration\s*\{[^}]*pointer-events:none/);
   assert.match(style,/\.purchase-celebration,\.purchase-celebration \*\{pointer-events:none!important\}/);
   assert.match(style,/olya-celebrate 4\.8s/);
+  assert.match(style,/vova-celebrate 4\.8s/);
+  assert.match(style,/couple-celebrate 4\.8s/);
+  assert.match(style,/family-olya-gabi-celebrate 4\.8s/);
+  assert.match(style,/family-vova-green-celebrate 4\.8s/);
+  assert.match(app,/chooseCelebrationSticker\(availableCelebrationVariants\(loadedStickers\)\)/);
+  assert.match(app,/particleCharacter\(variant\)/);
   assert.match(app,/setTimeout\(stopPurchaseCelebration, 4900\)/);
-  assert.match(app,/for \(let i = 0; i < 50; i\+\+\)/);
+  assert.match(app,/for \(let i = 0; i < amount; i\+\+\)/);
 });
-test('private sticker is fetched after sign-in and never preloaded in the public shell', () => {
-  assert.match(app,/db\.storage\.from\('shopping-stickers'\)\.download\('olya-sticker\.webp'/);
-  assert.match(app,/restorePrivateSticker\(\)/);
-  assert.match(app,/clearPrivateSticker\(user\.id\)/);
-  assert.doesNotMatch(html,/olya-sticker\.webp/);
-  assert.doesNotMatch(sw,/olya-sticker\.webp/);
+test('no private portraits are committed to public Pages assets or its precache', async () => {
+  const publicNames = await readdir(new URL('../public/', import.meta.url));
+  assert.equal(publicNames.some(x => /sticker|olya|vova|couple/i.test(x)),false);
+  assert.doesNotMatch(sw,/olya-sticker\.webp|vova-sticker\.webp|couple-sticker\.webp/);
+  assert.doesNotMatch(html,/sticker\.webp/);
+  assert.match(app,/fetchPrivateSticker\(db, privateStickerBucket, objectPath\)/);
 });
