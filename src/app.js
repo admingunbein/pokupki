@@ -1,3 +1,4 @@
+import { chooseCelebrationSticker, availableCelebrationVariants, particleCharacter, stickerCacheKey, readCachedPrivateSticker, writeCachedPrivateSticker, deleteCachedPrivateSticker, fetchPrivateSticker } from './sticker-pack.js';
 import { readCompletedPurchaseCount, advanceCompletedPurchaseCount } from './celebration-progress.js';
 import { enableShoppingPush, disableShoppingPush, pushSupportStatus } from './shopping-push-client.js';
 import { createClient } from '@supabase/supabase-js';
@@ -46,79 +47,114 @@ let pickupQueue = null, pickupIds = new Set(), pickupRevision = 0, pickupFresh =
 
 let celebrationTimer = null, celebrationFallbackCount = 0;
 
-let stickerFetch = null;
-const stickerKey = id => `pokupki-private-sticker-v1:${url}:${id}`;
-function clearPrivateSticker(userId) {
-  stickerFetch = null;
-  const image = $('celebration-sticker');
-  image.hidden = true;
-  image.removeAttribute('src');
-  if (userId) try { localStorage.removeItem(stickerKey(userId)); } catch {}
-}
-function restorePrivateSticker() {
-  if (!user || !member) return;
-  let cached;
-  try { cached = localStorage.getItem(stickerKey(user.id)); } catch {}
-  if (cached?.startsWith('data:image/webp;base64,')) {
-    const image = $('celebration-sticker');
-    image.src = cached;
-    image.hidden = false;
+// These VITE_* values are public object IDENTIFIERS, never service-role keys or
+// a substitute for private Supabase Storage RLS. Images are not in GitHub.
+const privateStickerBucket = import.meta.env.VITE_PRIVATE_STICKER_BUCKET || 'shopping-stickers';
+const privateStickerObjects = {
+  olya: import.meta.env.VITE_PRIVATE_OLYA_OBJECT || 'olya-sticker.webp',
+  vova: import.meta.env.VITE_PRIVATE_VOVA_OBJECT || 'vova.webp',
+  couple: import.meta.env.VITE_PRIVATE_COUPLE_OBJECT || 'couple.webp',
+  'olya-gabi': import.meta.env.VITE_PRIVATE_OLYA_GABI_OBJECT || 'olya-gabi.webp',
+  'vova-green': import.meta.env.VITE_PRIVATE_VOVA_GREEN_OBJECT || 'vova-green.webp',
+};
+let stickerLoadGeneration = 0, stickerWarming = null;
+const loadedStickers = new Set();
+const stickerObjectUrls = new Map();
+function clearPrivateStickers() {
+  const accountId = user?.id;
+  stickerWarming = null;
+  if (accountId) {
+    for (const path of Object.values(privateStickerObjects)) void deleteCachedPrivateSticker(stickerCacheKey(url, accountId, privateStickerBucket, path));
+    try { localStorage.removeItem(`pokupki-private-sticker-v1:${url}:${accountId}`); } catch {}
   }
+  stickerLoadGeneration++;
+  loadedStickers.clear();
+  for (const [variant, objectUrl] of stickerObjectUrls) {
+    const img = document.querySelector(`.celebration-${variant}`);
+    if (img) img.removeAttribute('src');
+    URL.revokeObjectURL(objectUrl);
+  }
+  stickerObjectUrls.clear();
 }
-function loadPrivateSticker() {
-  if (!user || !member || !navigator.onLine || stickerFetch || $('celebration-sticker').hasAttribute('src')) return;
-  const id = user.id, epoch = generation;
-  const request = (async () => {
-    const { data, error } = await db.storage.from('shopping-stickers').download('olya-sticker.webp', {}, {cache:'no-store'});
-    if (error || !data || data.size > 300000) return;
-    const sticker = new Blob([data], {type:'image/webp'});
-    const content = await new Promise((resolve,reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = reject;
-      reader.readAsDataURL(sticker);
-    });
-    if (generation !== epoch || user?.id !== id || !member) return;
-    const image = $('celebration-sticker');
-    image.src = content;
-    image.hidden = false;
-    try { localStorage.setItem(stickerKey(id), content); } catch {}
-  })().catch(() => {});
-  stickerFetch = request;
-  void request.finally(() => { if (stickerFetch === request) stickerFetch = null; });
+function acceptPrivateSticker(variant, blob, generation, accountId) {
+  if (generation !== stickerLoadGeneration || accountId !== user?.id || !member) return;
+  const img = document.querySelector(`.celebration-${variant}`);
+  if (!img) return;
+  const objectUrl = URL.createObjectURL(blob);
+  const old = stickerObjectUrls.get(variant);
+  img.src = objectUrl;
+  stickerObjectUrls.set(variant, objectUrl);
+  loadedStickers.add(variant);
+  if (old) URL.revokeObjectURL(old);
 }
-
+function warmPrivateStickerImages(accountId) {
+  if (!db || !member || !accountId || !privateStickerBucket || stickerWarming) return;
+  const generation = stickerLoadGeneration;
+  const projectId = url;
+  const warming = Promise.all(['olya','vova','couple','olya-gabi','vova-green'].map(async variant => {
+    const objectPath = privateStickerObjects[variant];
+    if (!objectPath) return;
+    const cacheKey = stickerCacheKey(projectId, accountId, privateStickerBucket, objectPath);
+    const localCopy = await readCachedPrivateSticker(cacheKey);
+    if (localCopy) acceptPrivateSticker(variant, localCopy, generation, accountId);
+    if (!localCopy && variant === 'olya') {
+      try {
+        const previous = localStorage.getItem(`pokupki-private-sticker-v1:${url}:${accountId}`);
+        if (previous?.startsWith('data:image/webp;base64,')) {
+          const bytes = Uint8Array.from(atob(previous.split(',')[1]), c => c.charCodeAt(0));
+          acceptPrivateSticker(variant, new Blob([bytes], {type:'image/webp'}), generation, accountId);
+        }
+      } catch {}
+    }
+    if (!navigator.onLine || generation !== stickerLoadGeneration) return;
+    const downloaded = await fetchPrivateSticker(db, privateStickerBucket, objectPath);
+    if (!downloaded || generation !== stickerLoadGeneration) return;
+    acceptPrivateSticker(variant, downloaded, generation, accountId);
+    await writeCachedPrivateSticker(cacheKey, downloaded);
+  })).catch(() => {});
+  stickerWarming = warming;
+  void warming.finally(() => { if (stickerWarming === warming) stickerWarming = null; });
+}
 function stopPurchaseCelebration() {
   if (celebrationTimer !== null) { clearTimeout(celebrationTimer); celebrationTimer = null; }
   const layer = $('purchase-celebration');
   if (!layer) return;
   layer.classList.remove('playing');
   layer.hidden = true;
+  delete layer.dataset.variant;
   $('celebration-hearts').replaceChildren();
 }
 function showPurchaseCelebration() {
+  const variant = chooseCelebrationSticker(availableCelebrationVariants(loadedStickers));
+  if (!variant) return; // A missing private image should never break a purchase.
   stopPurchaseCelebration();
   const layer = $('purchase-celebration');
-  const hearts = $('celebration-hearts');
-  if (!layer || !hearts) return;
+  const confetti = $('celebration-hearts');
+  if (!layer || !confetti) return;
+  layer.dataset.variant = variant;
   const fragment = document.createDocumentFragment();
-  const colors = ['#fa5175','#e83d65','#ff7e9f','#ffb1c0','#f26a86','#d8549f'];
-  for (let i = 0; i < 50; i++) {
-    const heart = document.createElement('span');
-    heart.className = 'celebration-heart';
-    heart.textContent = '♥';
-    heart.style.setProperty('--left', `${((i + Math.random()) / 50) * 100}%`);
-    heart.style.setProperty('--delay', `${(Math.random() * 1.65).toFixed(2)}s`);
-    heart.style.setProperty('--duration', `${(2.4 + Math.random() * 0.6).toFixed(2)}s`);
-    heart.style.setProperty('--size', `${Math.round(13 + Math.random() * 19)}px`);
-    heart.style.setProperty('--drift', `${Math.round((Math.random() - .5) * 115)}px`);
-    heart.style.setProperty('--spin', `${Math.round((Math.random() - .5) * 550)}deg`);
-    heart.style.setProperty('--heart-color', colors[i % colors.length]);
-    fragment.append(heart);
+  const colors = variant === 'family' ? ['#ffce48','#ff6b95','#56c7e9','#9b7af7','#6bd6aa','#ff9958','#f37ab2']
+    : variant === 'couple' ? ['#ffcc42','#ffe27a','#f7a82b','#fff0ad','#eab332','#ffd967']
+    : ['#fa5175','#e83d65','#ff7e9f','#ffb1c0','#f26a86','#d8549f'];
+  const amount = variant === 'family' ? 62 : variant === 'vova' ? 42 : variant === 'couple' ? 48 : 50;
+  for (let i = 0; i < amount; i++) {
+    const particle = document.createElement('span');
+    particle.className = variant === 'family' ? 'celebration-heart celebration-confetti'
+      : variant === 'vova' ? 'celebration-heart celebration-emoji'
+      : variant === 'couple' ? 'celebration-heart celebration-star' : 'celebration-heart';
+    particle.textContent = particleCharacter(variant);
+    particle.style.setProperty('--left', `${((i + Math.random()) / amount) * 100}%`);
+    particle.style.setProperty('--delay', `${(Math.random() * 1.65).toFixed(2)}s`);
+    particle.style.setProperty('--duration', `${(2.4 + Math.random() * 0.6).toFixed(2)}s`);
+    particle.style.setProperty('--size', `${Math.round(variant === 'family' ? 7 + Math.random() * 8 : 13 + Math.random() * 19)}px`);
+    particle.style.setProperty('--drift', `${Math.round((Math.random() - .5) * 115)}px`);
+    particle.style.setProperty('--spin', `${Math.round((Math.random() - .5) * 550)}deg`);
+    particle.style.setProperty('--heart-color', colors[i % colors.length]);
+    fragment.append(particle);
   }
-  hearts.append(fragment);
+  confetti.append(fragment);
   layer.hidden = false;
-  // Replaying on the tenth purchase must restart both the sticker and hearts.
+  // Replaying on the tenth purchase must restart the selected animation.
   void layer.offsetWidth;
   layer.classList.add('playing');
   celebrationTimer = setTimeout(stopPurchaseCelebration, 4900);
@@ -490,7 +526,7 @@ async function refresh() {
     if (!own) {
       member = null; members = []; items = []; tasks = []; categories = [];
       pickupIds = new Set(); pickupFresh = false;
-      stopPurchaseCelebration(); clearPrivateSticker(user.id);
+      stopPurchaseCelebration(); clearPrivateStickers();
       offlineSnapshotAvailable = false;
       try { localStorage.removeItem(offlineKey(user.id)); } catch {}
       throw new Error('NO_ACCESS');
@@ -535,7 +571,7 @@ async function refresh() {
         : 'Не удалось обновить ПВЗ, показываем сохранённый список.';
     }
     if (wasDifferent) fillAssignees();
-    loadPrivateSticker();
+    if (wasDifferent || loadedStickers.size < 5) warmPrivateStickerImages(user?.id);
     if (pending?.rpc === 'add_shopping_tasks') $('task-assignee').value = pending.args.p_assignee;
     if (!pending && !checkboxQueue?.size() && !taskQueue?.size() && !pickupQueue?.size()) notice();
     if (!channel) subscribe(own.list_id);
@@ -738,8 +774,8 @@ function setPickup(itemId,wantPickup) {
 async function setUser(nextUser) {
   if (user?.id === nextUser?.id) return;
   stopPurchaseCelebration();
+  clearPrivateStickers();
   celebrationFallbackCount = 0;
-  clearPrivateSticker(user?.id);
   generation++; loading = false; refreshQueued = false;
   checkboxQueue?.stop(); checkboxQueue = null;
   taskQueue?.stop(); taskQueue = null;
@@ -759,7 +795,7 @@ async function setUser(nextUser) {
     member = cached.member; members = cached.members;
     items = cached.items; tasks = cached.tasks; categories = cached.categories;
     pickupIds = new Set(Array.isArray(cached.pickupIds) ? cached.pickupIds : []);
-    restorePrivateSticker();
+    warmPrivateStickerImages(user.id);
   }
   shoppingRevision++; taskRevision++; pickupRevision++; pickupFresh = Boolean(cached?.pickupFresh); pickupError='';
   if (user) checkboxQueue = createCheckboxQueue({
