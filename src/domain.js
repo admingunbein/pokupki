@@ -11,3 +11,10 @@ export function escapeHtml(value) {
 export function makeStatusPayload(rows, done, requestId) {
   return { p_request_id: requestId, p_changes: rows.map(row => ({ id: row.id, version: row.version })), p_done: done };
 }
+
+export function parseCategoryName(text) {
+  const name = String(text).trim().replace(/\s+/gu, ' ');
+  if (!name || name.length > 36) throw new Error('Название категории: от 1 до 36 символов.');
+  if (name.toLocaleLowerCase('ru') === 'общие') throw new Error('Категория «Общие» уже существует.');
+  return name;
+}
