@@ -91,3 +91,12 @@ test('page markup has accessible drop fallback, close control, and shared item t
   assert.match(app,/setPickup\(remove\.dataset\.pickupRemove,false\)/);
   assert.match(app,/pickupThrowEligible\(dy,dy\/elapsed,targetHit\)/);
 });
+
+test('PVZ long press starts sooner and enlarged drop zone works on narrow phones', async()=>{
+  const app=await readFile(new URL('../src/app.js',import.meta.url),'utf8');
+  const css=await readFile(new URL('../src/style.css',import.meta.url),'utf8');
+  assert.match(app,/const PICKUP_HOLD_MS = 350/);
+  assert.match(app,/pickupHold\.timer=setTimeout\(showPickupGesture,PICKUP_HOLD_MS\)/);
+  assert.match(css,/\.pickup-drop\{[^}]*width:min\(480px,calc\(100vw - 20px\)\);height:148px/);
+  assert.match(css,/\.pickup-gesture-glass\{[^}]*backdrop-filter:blur\(8px\)/);
+});
