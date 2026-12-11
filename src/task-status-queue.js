@@ -15,7 +15,7 @@ export function createTaskQueue({ read, write, send, canSend, actor, onChange, o
     );
   } catch { entries = []; }
   let stopped = false, inFlight = false, scheduled = false, retryTimer = null, failures = 0;
-  const persist = () => write(JSON.stringify(entries));
+  const persist = () => { try { write(JSON.stringify(entries)); return true; } catch { onProblem('Память iPhone переполнена: не удалось сохранить изменение без интернета.'); return false; } };
   const has = id => entries.some(entry => entry.args.p_task_id === id);
   const project = rows => entries.reduce((result, entry) => applyTaskStatus(result, entry.args, actor()), rows);
 
@@ -25,7 +25,7 @@ export function createTaskQueue({ read, write, send, canSend, actor, onChange, o
         has(args.p_task_id)) return false;
     const entry = { rpc:'set_shopping_task_done', args };
     entries.push(entry);
-    persist(); // Persist the original UUID before changing what the user sees.
+    if (!persist()) { entries.pop(); return false; } // Don't pretend an ephemeral edit was saved.
     onChange(entry, 'enqueue');
     wake();
     return true;
