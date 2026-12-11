@@ -241,7 +241,7 @@ function renderPickup() {
   $('pickup-count').textContent = String(active.length);
   $('pickup-done-count').textContent = String(done.length);
   $('pickup-items').innerHTML = active.length ? active.map(pickupMarkup).join('')
-    : '<div class="pickup-empty"><strong>ПВЗ пока пуст</strong>Зажмите покупку и бросьте вверх в «Отправить в ПВЗ».</div>';
+    : '<div class="pickup-empty"><strong>ПВЗ пока пуст</strong>Зажмите покупку и коротко смахните вверх — она сама улетит в ПВЗ.</div>';
   $('pickup-done-items').innerHTML = done.map(pickupMarkup).join('');
   $('pickup-completed').hidden = !done.length;
   $('pickup-error').textContent = pickupError;
@@ -756,7 +756,7 @@ async function setUser(nextUser) {
 }
 
 // Long-press one active purchase. Native scroll/page-swipe cancels the hold.
-// Once held, a brisk UP motion flies into the visible top drop zone.
+// Once held, a short, brisk UP flick launches the item automatically; no dragging to the box.
 const PICKUP_HOLD_MS = 350; // Slightly faster than v8 (440 ms), still distinct from an ordinary tap.
 let pickupHold = null, suppressBuyClickUntil = 0;
 function positionFloating(x,y) {
@@ -772,6 +772,8 @@ function showPickupGesture() {
     pickupHold=null;notice('Эта покупка уже находится в «Что забрать».');return;
   }
   pickupHold.active=true;pickupHold.activatedAt=Date.now();
+  pickupHold.lastMoveAt=0;pickupHold.flickStartAt=0;
+  pickupHold.lastVelocityY=0;pickupHold.thrown=false;
   pageDrag=null;pull=null;resetPull();
   const rect=pickupHold.rect, floating=$('pickup-floating');
   floating.textContent=item.title;
@@ -795,17 +797,18 @@ function confirmPickupGesture() {
     notice('ПВЗ не изменён: проверьте, сохранён ли список на этом iPhone.');
     return;
   }
-  // Finish the throw visually into the box. Membership is already queued
-  // durably; animation timing never determines whether the edit is saved.
+  // Auto-launch to PVZ from the finger position, even after only ~30px of travel.
+  // Membership is queued durably BEFORE animation; the visual path cannot lose it.
   const floating=$('pickup-floating'), drop=$('pickup-drop');
   const dropRect=drop.getBoundingClientRect();
   const destinationX=dropRect.left+dropRect.width/2-floating.offsetWidth/2-parseFloat(floating.style.left);
   const destinationY=dropRect.top+dropRect.height/2-floating.offsetHeight/2-parseFloat(floating.style.top);
   if (typeof floating.animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const animation=floating.animate([
-      {transform:floating.style.transform,opacity:1},
-      {transform:`translate3d(${destinationX}px,${destinationY}px,0) scale(.32)`,opacity:0}
-    ],{duration:230,easing:'cubic-bezier(.15,.83,.3,1)',fill:'forwards'});
+      {transform:floating.style.transform,opacity:1,offset:0},
+      {transform:`translate3d(${destinationX * .55}px,${destinationY * .55}px,0) scale(.8) rotate(-4deg)`,opacity:1,offset:.46},
+      {transform:`translate3d(${destinationX}px,${destinationY}px,0) scale(.2) rotate(-9deg)`,opacity:0,offset:1}
+    ],{duration:340,easing:'cubic-bezier(.12,.75,.22,1)',fill:'forwards'});
     animation.onfinish=()=>{animation.cancel();closePickupGesture();};
   } else closePickupGesture();
 }
@@ -817,7 +820,8 @@ for (const containerId of ['items','done-items']) $(containerId).addEventListene
   const rect=button.getBoundingClientRect();
   closePickupGesture();
   pickupHold={itemId:button.dataset.id,startX:t.clientX,startY:t.clientY,
-    lastX:t.clientX,lastY:t.clientY,rect,active:false,timer:null,activatedAt:0};
+    lastX:t.clientX,lastY:t.clientY,lastMoveAt:0,flickStartAt:0,lastVelocityY:0,
+    rect,active:false,thrown:false,timer:null,activatedAt:0};
   pickupHold.timer=setTimeout(showPickupGesture,PICKUP_HOLD_MS);
 },{passive:true});
 document.addEventListener('touchmove',event=>{
@@ -828,24 +832,50 @@ document.addEventListener('touchmove',event=>{
     return;
   }
   event.preventDefault();
+  if(pickupHold.thrown)return; // Ignore trailing touch events during flight.
+  const now=Date.now();
+  // The clock starts on MOVE, not on long-press activation. Waiting after
+  // the box appears must not make a subsequent fast flick look "slow".
+  if(!pickupHold.flickStartAt && Math.hypot(dx,dy)>3)
+    pickupHold.flickStartAt=now-40;
+  const dt=pickupHold.lastMoveAt ? Math.max(12,now-pickupHold.lastMoveAt) : 40;
+  const segmentVelocityY=(t.clientY-pickupHold.lastY)/dt;
+  // iOS may coalesce rapid touch events. Preserve the average over the
+  // entire brief swipe as well as an isolated fast final segment.
+  const overallVelocityY=pickupHold.flickStartAt
+    ? dy/Math.max(28,now-pickupHold.flickStartAt) : 0;
+  const velocityY=Math.min(segmentVelocityY,overallVelocityY);
   pickupHold.lastX=t.clientX;pickupHold.lastY=t.clientY;
+  pickupHold.lastMoveAt=now;pickupHold.lastVelocityY=velocityY;
   positionFloating(t.clientX,t.clientY);
-  const drop=$('pickup-drop').getBoundingClientRect();
-  $('pickup-drop').classList.toggle('ready',t.clientY<drop.bottom+24 || dy< -110);
+  if(pickupThrowEligible(dy,velocityY,dx)){
+    pickupHold.thrown=true;
+    suppressBuyClickUntil=now+1000;
+    confirmPickupGesture(); // Take over the flight without waiting for touchend.
+    return;
+  }
+  $('pickup-drop').classList.toggle('ready',dy<-18 && Math.abs(dx)<Math.abs(dy));
 },{passive:false,capture:true});
 document.addEventListener('touchend',event=>{
   if(!pickupHold)return;
   if(!pickupHold.active){closePickupGesture();return;}
-  suppressBuyClickUntil=Date.now()+650;
+  suppressBuyClickUntil=Date.now()+1000;
+  if(pickupHold.thrown)return; // Flight already started on touchmove.
   const t=event.changedTouches?.[0];
   if(!t){closePickupGesture();return;}
-  const dy=t.clientY-pickupHold.startY;
-  const elapsed=Math.max(1,Date.now()-pickupHold.activatedAt);
-  const drop=$('pickup-drop').getBoundingClientRect();
-  const targetHit=t.clientY<drop.bottom+24;
-  if(pickupThrowEligible(dy,dy/elapsed,targetHit)) confirmPickupGesture();
-  else {
-    // Keep an accessible tap target visible when the throw missed.
+  const dy=t.clientY-pickupHold.startY,dx=t.clientX-pickupHold.startX;
+  // Some iPhone gesture traces deliver the last movement only on touchend.
+  // In that case compute speed from the last position, not hold duration.
+  const now=Date.now(),dt=pickupHold.lastMoveAt?Math.max(12,now-pickupHold.lastMoveAt):40;
+  const endVelocity=(t.clientY-pickupHold.lastY)/dt;
+  const velocityY=Math.min(endVelocity,
+    now-(pickupHold.lastMoveAt||pickupHold.activatedAt)<110 ? pickupHold.lastVelocityY : 0);
+  if(pickupThrowEligible(dy,velocityY,dx)){
+    pickupHold.thrown=true;
+    positionFloating(t.clientX,t.clientY);
+    confirmPickupGesture();
+  } else {
+    // A missed flick does not add anything. Keep the tap-to-send fallback.
     positionFloating(pickupHold.startX,pickupHold.startY);
     $('pickup-drop').classList.remove('ready');
     pickupHold.active=false;

@@ -11,7 +11,9 @@ export function projectPickupIds(serverIds, queued = []) {
 export function pickupItems(allItems, pickupIds) {
   return allItems.filter(row => pickupIds.has(row.id));
 }
-export function pickupThrowEligible(dy, velocity, dropHit) {
-  // Deliberate upward gesture, not a slight scroll or a sideways page swipe.
-  return dy <= -95 && (velocity <= -0.3 || dropHit);
+// A short, quick UP flick is enough. The finger does NOT need to reach
+// the PVZ box; it is a visual destination, not a physical drop target.
+// A minimum distance plus speed and direction filters out scroll/drift.
+export function pickupThrowEligible(dy, velocityY, dx = 0) {
+  return dy <= -28 && velocityY <= -0.34 && Math.abs(dx) <= Math.abs(dy) * 0.8;
 }
