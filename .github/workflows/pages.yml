@@ -23,6 +23,12 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_PRIVATE_STICKER_BUCKET: ${{ vars.VITE_PRIVATE_STICKER_BUCKET }}
+          VITE_PRIVATE_OLYA_OBJECT: ${{ vars.VITE_PRIVATE_OLYA_OBJECT }}
+          VITE_PRIVATE_VOVA_OBJECT: ${{ vars.VITE_PRIVATE_VOVA_OBJECT }}
+          VITE_PRIVATE_COUPLE_OBJECT: ${{ vars.VITE_PRIVATE_COUPLE_OBJECT }}
+          VITE_PRIVATE_OLYA_GABI_OBJECT: ${{ vars.VITE_PRIVATE_OLYA_GABI_OBJECT }}
+          VITE_PRIVATE_VOVA_GREEN_OBJECT: ${{ vars.VITE_PRIVATE_VOVA_GREEN_OBJECT }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
