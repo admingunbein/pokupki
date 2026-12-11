@@ -76,6 +76,70 @@ test('multiple DIFFERENT products can be marked before first network response', 
   h.queue.stop();
 });
 
+test('same purchase can be completed and immediately returned while the first RPC is pending', async () => {
+  const first = deferred(), second = deferred();
+  const calls = [];
+  const h = harness({send:args => {
+    calls.push(args);
+    return calls.length === 1 ? first.promise : second.promise;
+  }});
+  assert.equal(h.queue.enqueue(req('bread',1,true)),true);
+  assert.equal(h.queue.project(base)[0].done,true);
+  const undo = req('bread',2,false); // predicted version after first commit
+  assert.equal(h.queue.enqueue(undo),true);
+  assert.equal(h.queue.project(base)[0].done,false);
+  assert.equal(h.queue.project(base)[0].version,3);
+  assert.equal(h.queue.size(),2);
+  await h.run();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].p_done,true);
+  assert.equal(h.queue.project(base)[0].done,false); // never flashes back to 'done'
+  first.resolve({error:null}); await settle();
+  await h.run();
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].p_done,false);
+  assert.equal(calls[1].p_changes[0].version,2);
+  second.resolve({error:null}); await settle();
+  assert.equal(h.queue.size(),0);
+  assert.equal(h.getServer()[0].done,false);
+  assert.equal(h.getServer()[0].version,3);
+  h.queue.stop();
+});
+
+test('back-to-back changes to one purchase survive restart with versions and UUIDs intact', async () => {
+  const h=harness({canSend:()=>false});
+  const complete=req('bread',1,true),undo=req('bread',2,false);
+  assert.equal(h.queue.enqueue(complete),true);
+  assert.equal(h.queue.enqueue(undo),true);
+  const disk=h.getStorage();
+  assert.equal(h.queue.project(base)[0].done,false);
+  h.queue.stop();
+  const restored=harness({storageSeed:disk,canSend:()=>false});
+  assert.equal(restored.queue.size(),2);
+  assert.equal(restored.queue.project(base)[0].done,false);
+  assert.equal(JSON.parse(restored.getStorage())[0].args.p_request_id,complete.p_request_id);
+  assert.equal(JSON.parse(restored.getStorage())[1].args.p_request_id,undo.p_request_id);
+  restored.queue.stop();
+});
+
+test('stale first status removes only its dependent undo, not another pending product', async () => {
+  const h=harness({send:async()=>({error:{code:'40001',message:'STALE_ITEMS'}})});
+  assert.equal(h.queue.enqueue(req('bread',1,true)),true);
+  assert.equal(h.queue.enqueue(req('bread',2,false)),true);
+  assert.equal(h.queue.enqueue(req('milk',5,true)),true);
+  assert.equal(h.queue.size(),3);
+  await h.run();
+  assert.equal(h.queue.size(),1);
+  assert.equal(h.queue.project(base)[0].done,false);
+  assert.equal(h.queue.project(base)[1].done,true);
+  h.queue.stop();
+});
+
+test('the UI never disables a checked row simply because its checkbox request is waiting', () => {
+  assert.match(source,/\.buy-item,\.pickup-item'\)\.forEach\(el => \{ el\.disabled = buyLocked \|\| Boolean\(pending\)/);
+  assert.doesNotMatch(source,/\.buy-item,\.pickup-item'\)\.forEach\(el => \{ el\.disabled =[^\n]*checkboxQueue\?\.has/);
+});
+
 test('queued request survives app restart with the SAME request ID', async () => {
   const first = harness();
   const args=req('bread',1,true);

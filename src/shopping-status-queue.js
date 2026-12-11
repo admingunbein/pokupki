@@ -21,13 +21,29 @@ export function createCheckboxQueue({ read, write, send, canSend, actor, onChang
   let scheduled = false;
   const persist = () => { try { write(JSON.stringify(entries)); return true; } catch { onProblem('Память iPhone переполнена: не удалось сохранить изменение без интернета.'); return false; } };
   const has = id => entries.some(entry => entry.args.p_changes.some(row => row.id === id));
-  const project = rows => entries.reduce((result, entry) =>
-    applyShoppingStatus(result, entry.args.p_changes, entry.args.p_done, actor()), rows);
+  // Project the server version that each queued request WILL produce. This is
+  // essential for a second tap on the SAME item before the first RPC finishes:
+  // the undo request must expect version N+1, not the old version N.
+  const project = rows => entries.reduce((result, entry) => {
+    const versions = new Map(entry.args.p_changes.map(change => [change.id, change.version + 1]));
+    return applyShoppingStatus(result, entry.args.p_changes, entry.args.p_done, actor())
+      .map(row => versions.has(row.id) ?
+        { ...row, version:Math.max(row.version, versions.get(row.id)) } : row);
+  }, rows);
 
   function queueRequest(args) {
     if (!args || !Array.isArray(args.p_changes) || args.p_changes.length < 1 ||
       args.p_changes.length > 50 || typeof args.p_done !== 'boolean') return false;
-    if (args.p_changes.some(change => has(change.id))) return false;
+    // Multiple taps on the same product are allowed. Each intent is sent in
+    // strict order and carries a separate idempotency key and predicted version.
+    // Reject malformed stale follow-ups rather than enqueueing a certain 40001.
+    for (const change of args.p_changes) {
+      const previous = [...entries].reverse().find(entry =>
+        entry.args.p_changes.some(row => row.id === change.id));
+      if (!previous) continue;
+      const previousVersion = previous.args.p_changes.find(row => row.id === change.id).version;
+      if (change.version !== previousVersion + 1) return false;
+    }
     const entry = { rpc:'set_shopping_done', args };
     entries.push(entry);
     if (!persist()) { entries.pop(); return false; } // Must survive restart before display.
@@ -58,11 +74,16 @@ export function createCheckboxQueue({ read, write, send, canSend, actor, onChang
       const permanent = error?.code === '40001' || ['22023','42501','22P02'].includes(error?.code)
         || /STALE_ITEMS/.test(error?.message || '');
       if (permanent) {
-        entries.shift();
+        // If a server version was rejected, undo requests based on that version
+        // cannot be valid either. Discard only its dependent item intents;
+        // independent products remain queued and keep syncing.
+        const rejectedIds = new Set(entry.args.p_changes.map(change => change.id));
+        entries = entries.slice(1).filter(followup =>
+          !followup.args.p_changes.some(change => rejectedIds.has(change.id)));
         persist();
         failures = 0;
-        onChange(entry, 'rollback'); // Roll back only the rejected request.
-        onProblem('Покупка уже изменилась на другом телефоне или сервер отклонил действие. Список обновится автоматически.');
+        onChange(entry, 'rollback');
+        onProblem('Покупка изменилась на другом телефоне или сервер отклонил действие. Несохранённые повторные нажатия отменены, список обновится автоматически.');
         onDrain();
         completed = true;
       } else {
