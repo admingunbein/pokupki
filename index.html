@@ -52,16 +52,16 @@
             <div class="page-heading"><h1>Что купить <span id="count" class="count visually-hidden">0</span></h1></div>
             <section class="category-section" aria-labelledby="category-label">
               <h2 id="category-label" class="category-heading">Категории</h2>
-              <div id="category-strip" class="category-strip" role="tablist" aria-label="Категории покупок">
+              <div class="category-controls"><div id="category-strip" class="category-strip" role="tablist" aria-label="Категории покупок">
                 <button type="button" class="category-chip active" role="tab" aria-selected="true" data-category="general">Общие</button>
-                <button id="category-add" type="button" class="category-add" aria-label="Добавить категорию">＋</button>
-              </div>
+                </div><button id="category-add" type="button" class="category-add" aria-label="Добавить категорию">＋</button></div>
+              <button id="category-delete" type="button" class="category-delete-link" hidden>Удалить категорию</button>
               <p id="categories-error" class="categories-error" role="alert" hidden></p>
             </section>
             <div class="toolbar"><button id="select-mode" class="text-button">Вычеркнуть несколько</button></div>
             <div id="batch-bar" class="batch-bar" hidden><span id="selected-count">Выберите товары</span><button id="batch-done" class="primary">Куплено</button></div>
             <div id="items" class="items" aria-label="Список покупок"></div>
-            <details id="completed"><summary>Куплено <span id="done-count">0</span></summary><p class="hint">Нажмите на товар, чтобы вернуть его в список.</p><div id="done-items" class="items"></div></details>
+            <details id="completed"><summary>Куплено <span id="done-count">0</span></summary><p class="hint">Нажмите на товар, чтобы вернуть его в список, или на ✕ — чтобы удалить.</p><div id="done-items" class="items"></div><button id="delete-done-all" type="button" class="delete-done-all">Очистить купленное</button></details>
             <form id="add-form" class="composer">
               <label for="new-items">Добавить в список</label>
               <textarea id="new-items" rows="3" maxlength="6000" placeholder="Молоко 2 л, хлеб, яблоки 1 кг" required aria-describedby="add-hint"></textarea>
@@ -107,6 +107,19 @@
           <button id="category-save" type="submit" class="primary">Создать</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="category-delete-dialog" class="category-dialog" aria-labelledby="category-delete-dialog-title">
+      <h2 id="category-delete-dialog-title">Удалить категорию «<span id="category-delete-name"></span>»?</h2>
+      <p id="category-delete-count"></p>
+      <p id="category-delete-error" class="category-dialog-error" role="alert" hidden></p>
+      <div class="category-dialog-buttons"><button type="button" id="cancel-delete-category" class="text-button">Отмена</button><button type="button" id="confirm-delete-category" class="primary destructive">Удалить категорию</button></div>
+    </dialog>
+
+    <dialog id="delete-done-dialog" class="category-dialog" aria-labelledby="delete-done-dialog-title">
+      <h2 id="delete-done-dialog-title">Удалить купленное?</h2>
+      <p id="delete-done-message"></p><p>Это действие нельзя отменить.</p>
+      <div class="category-dialog-buttons"><button type="button" id="cancel-delete-done" class="text-button">Отмена</button><button type="button" id="confirm-delete-done" class="primary destructive">Удалить навсегда</button></div>
     </dialog>
 
     <div id="help-area">
