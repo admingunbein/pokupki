@@ -166,8 +166,9 @@ function status() {
   document.querySelectorAll('.category-chip').forEach(el => { el.disabled = busy || Boolean(pending); });
   $('batch-done').disabled = buyLocked || !selected.size || selected.size > 50 || Boolean(pending);
   $('select-mode').disabled = buyLocked || Boolean(pending);
-  // A slow RPC only locks the affected product, not every checkbox on screen.
-  document.querySelectorAll('.buy-item,.pickup-item').forEach(el => { el.disabled = buyLocked || Boolean(pending) || checkboxQueue?.has(el.dataset.id); });
+  // Status changes are reversible even while the previous RPC is in flight.
+  // Never disable a checkbox merely because its item has a queued change.
+  document.querySelectorAll('.buy-item,.pickup-item').forEach(el => { el.disabled = buyLocked || Boolean(pending); });
   document.querySelectorAll('.pickup-remove').forEach(el => { el.disabled = !user || busy || pickupQueue?.has(el.dataset.pickupRemove); });
   // Only an outstanding task is locked; another task remains immediately tappable.
   document.querySelectorAll('.task-item').forEach(el => { el.disabled = taskLocked || Boolean(pending) || Boolean(taskQueue?.has(el.dataset.taskId)); });
@@ -756,6 +757,7 @@ async function setUser(nextUser) {
 
 // Long-press one active purchase. Native scroll/page-swipe cancels the hold.
 // Once held, a brisk UP motion flies into the visible top drop zone.
+const PICKUP_HOLD_MS = 350; // Slightly faster than v8 (440 ms), still distinct from an ordinary tap.
 let pickupHold = null, suppressBuyClickUntil = 0;
 function positionFloating(x,y) {
   const floating=$('pickup-floating');
@@ -816,7 +818,7 @@ for (const containerId of ['items','done-items']) $(containerId).addEventListene
   closePickupGesture();
   pickupHold={itemId:button.dataset.id,startX:t.clientX,startY:t.clientY,
     lastX:t.clientX,lastY:t.clientY,rect,active:false,timer:null,activatedAt:0};
-  pickupHold.timer=setTimeout(showPickupGesture,440);
+  pickupHold.timer=setTimeout(showPickupGesture,PICKUP_HOLD_MS);
 },{passive:true});
 document.addEventListener('touchmove',event=>{
   if(!pickupHold || event.touches.length!==1)return;
@@ -1194,7 +1196,7 @@ $('task-form').addEventListener('submit', async event => {
   } catch (error) { notice(error.message); }
 });
 $('select-mode').addEventListener('click', () => { selection = !selection; selected.clear(); render(); });
-$('batch-done').addEventListener('click', () => setDone(items.filter(i => selected.has(i.id) && !i.done), true));
+$('batch-done').addEventListener('click', () => setDone(selectedCategoryItems().filter(i => selected.has(i.id) && !i.done), true));
 for (const id of ['items','done-items']) $(id).addEventListener('click', event => {
   if (Date.now() < suppressBuyClickUntil) return;
   const button = event.target.closest('[data-id]'); if (!button || button.disabled) return;
