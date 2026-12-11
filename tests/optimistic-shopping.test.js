@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { applyShoppingStatus } from '../src/shopping-optimistic.js';
 
 const source = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
+const queueSource = await readFile(new URL('../src/shopping-status-queue.js', import.meta.url), 'utf8');
 const original = [
   { id:'one', title:'Хлеб', category_id:null, done:false, done_by:null, version:3 },
   { id:'two', title:'Молоко', category_id:'trip', done:false, done_by:null, version:7 },
@@ -37,20 +38,23 @@ test('unrelated category rows remain identical', () => {
   assert.deepEqual(projected[1], original[1]);
 });
 
-test('app paints optimistic checklist immediately before awaiting RPC', () => {
-  const start = source.indexOf('async function setDone(rows, done)');
+test('app queues checkbox changes before network, and moves just one row immediately', () => {
+  const start = source.indexOf('function setDone(rows, done)');
   const end = source.indexOf('async function setTaskDone', start);
   const handler = source.slice(start,end);
-  assert.ok(handler.indexOf('optimisticShopping = ') < handler.indexOf('render();'));
-  assert.ok(handler.indexOf('render();') < handler.indexOf('await sendPending();'));
-  assert.match(source, /if \(isShoppingStatus\) \{[\s\S]*?void refreshShoppingFast\(\)/);
+  assert.match(handler,/checkboxQueue.enqueue\(args\)/);
+  assert.doesNotMatch(handler,/await\s+sendPending/);
+  assert.match(source,/function paintCheckboxImmediately\(id\)/);
+  assert.match(source,/onChange:\(entry, phase\) =>/);
 });
 
-test('a rejected RPC clears optimistic appearance and retains idempotent retry path', () => {
-  const handler = source.slice(source.indexOf('async function sendPending()'),source.indexOf('async function setDone'));
-  assert.match(handler, /catch \(error\) \{\s*if \(isShoppingStatus\) \{[\s\S]*?optimisticShopping = null;[\s\S]*?render\(\)/);
-  assert.match(handler, /savePending\(null\)/);
-  assert.match(handler, /Нажмите «Повторить отправку»/);
+test('server acknowledgement and failed requests are managed by persistent UUID queue', () => {
+  const moduleSource = queueSource;
+  assert.match(moduleSource,/onCommit\(entry.args\)/);
+  assert.match(moduleSource,/entries.shift\(\)/);
+  assert.match(moduleSource,/persist\(\)/);
+  assert.match(moduleSource,/onChange\(entry, 'rollback'\)/);
+  assert.match(moduleSource,/onProblem\('Пока нет подтверждения/);
 });
 
 test('authorization, categories and push code are still present', () => {
