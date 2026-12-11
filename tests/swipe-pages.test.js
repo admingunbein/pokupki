@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getSwipeProgress, getPageOpacities, swipeShouldSwitch, preferredTaskOwner } from '../src/swipe-pages.js';
+import { getSwipeProgress, getPageOpacities, getPageOffsets, swipeShouldSwitch, preferredTaskOwner } from '../src/swipe-pages.js';
 import { readFile } from 'node:fs/promises';
 
-test('swipe crossfade follows the finger without moving two pages side-by-side', () => {
+test('swipe opacity and horizontal translation follow the finger without hard page seam', () => {
   assert.equal(getSwipeProgress('buy', 0, 360), 0);
   assert.equal(getSwipeProgress('buy', -180, 360), 0.5);
   assert.equal(getSwipeProgress('buy', -360, 360), 1);
@@ -40,9 +40,10 @@ test('interface crossfades overlapping pages and orders the actual person blocks
   const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
   assert.match(css, /\.swipe-page\{position:absolute/);
   assert.match(css, /transition:opacity/);
-  assert.match(app, /fadePages\(getSwipeProgress\(/);
+  assert.match(app, /moveAndFadePages\(getSwipeProgress\(/);
+  assert.deepEqual(getPageOffsets(.5,400), { buy:-96, tasks:96 });
   assert.match(app, /first\.nextElementSibling !== second/);
   assert.match(app, /first\.parentElement\.insertBefore\(first, second\)/);
   assert.match(app, /showOwnTasksFirst\(\)/);
-  assert.doesNotMatch(app, /translate3d\(/);
+  assert.match(app, /translate3d\(/);
 });

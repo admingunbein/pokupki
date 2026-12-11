@@ -20,9 +20,11 @@ test('approved layout has a single-row horizontal scroll rail with add button', 
   assert.match(css,/\.category-strip\{[^}]*flex-wrap:nowrap/);
   assert.match(css,/\.category-strip\{[^}]*overflow-x:auto/);
   assert.match(css,/\.category-chip,\.category-add\{[^}]*flex:0 0 auto/);
+  assert.ok(html.indexOf('id="category-add"') > html.indexOf('</div><button id="category-add"')); // + is a sibling, not inside rail
+  assert.match(css,/\.category-strip\{flex:1 1 0;min-width:0/);
   assert.match(css,/\.category-strip\{[^}]*touch-action:pan-x/);
-  assert.match(app,/event\.target\.closest\('\.category-strip'\)/);
-  assert.match(app,/event\.target\.closest\('input,textarea,select,summary,\.category-strip'\)/);
+  assert.match(app,/event\.target\.closest\('\.category-controls'\)/);
+  assert.match(app,/event\.target\.closest\('input,textarea,select,summary,\.category-controls'\)/);
 });
 test('category filter applies to both done and active purchases, not tasks', () => {
   assert.match(app,/const visibleItems = selectedCategoryItems\(\)/);
