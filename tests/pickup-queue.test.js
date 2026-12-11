@@ -73,12 +73,17 @@ test('third page supports two-direction swipes without changing tasks and buys',
   assert.equal(pageAfterSwipe('buy',-120,390,400),'tasks');
   assert.equal(getPageOpacities(2).pickup,1);
 });
-test('only a substantial upward throw or a drop-zone release sends to PVZ',()=>{
-  assert.equal(pickupThrowEligible(-140,-.9,false),true);
-  assert.equal(pickupThrowEligible(-120,-.05,true),true);
-  assert.equal(pickupThrowEligible(-120,-.05,false),false);
-  assert.equal(pickupThrowEligible(100,.9,true),false);
-  assert.equal(pickupThrowEligible(-20,-2,true),false);
+test('short, quick upward flick triggers before finger reaches the top box',()=>{
+  assert.equal(pickupThrowEligible(-28,-.45,0),true); // only 28px upward
+  assert.equal(pickupThrowEligible(-36,-.9,12),true); // diagonally upward is fine
+  assert.equal(pickupThrowEligible(-140,-.8,0),true); // larger flick still works
+});
+test('slow scroll, tap, horizontal gesture and downwards motion never send to PVZ',()=>{
+  assert.equal(pickupThrowEligible(-27,-2,0),false); // fast but too little motion
+  assert.equal(pickupThrowEligible(-60,-.12,0),false); // slow upward drag
+  assert.equal(pickupThrowEligible(-35,-.8,45),false); // horizontal swipe
+  assert.equal(pickupThrowEligible(30,-3,0),false); // wrong direction
+  assert.equal(pickupThrowEligible(0,0,0),false); // ordinary tap
 });
 test('page markup has accessible drop fallback, close control, and shared item tap',async()=>{
   const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
@@ -89,7 +94,10 @@ test('page markup has accessible drop fallback, close control, and shared item t
   assert.match(css,/backdrop-filter:blur\(8px\)/);
   assert.match(app,/if\(item\)setDone\(\[item\],!item\.done\)/);
   assert.match(app,/setPickup\(remove\.dataset\.pickupRemove,false\)/);
-  assert.match(app,/pickupThrowEligible\(dy,dy\/elapsed,targetHit\)/);
+  assert.match(app,/pickupThrowEligible\(dy,velocityY,dx\)/);
+  assert.doesNotMatch(app,/pickupThrowEligible\(dy,dy\/elapsed,targetHit\)/);
+  assert.match(app,/confirmPickupGesture\(\); \/\/ Take over the flight without waiting for touchend/);
+  assert.match(app,/if\(pickupHold\.thrown\)return/);
 });
 
 test('PVZ long press starts sooner and enlarged drop zone works on narrow phones', async()=>{
@@ -99,4 +107,15 @@ test('PVZ long press starts sooner and enlarged drop zone works on narrow phones
   assert.match(app,/pickupHold\.timer=setTimeout\(showPickupGesture,PICKUP_HOLD_MS\)/);
   assert.match(css,/\.pickup-drop\{[^}]*width:min\(480px,calc\(100vw - 20px\)\);height:148px/);
   assert.match(css,/\.pickup-gesture-glass\{[^}]*backdrop-filter:blur\(8px\)/);
+});
+
+test('PVZ visual guidance promises a short flick, not drag-and-drop',async()=>{
+  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
+  const app=await readFile(new URL('../src/app.js',import.meta.url),'utf8');
+  assert.match(html,/Чуть смахни вверх — товар долетит сам/);
+  assert.match(html,/коротко смахните пальцем вверх/);
+  assert.match(app,/duration:340/);
+  assert.match(app,/lastMoveAt=0;pickupHold.flickStartAt=0;/);
+  assert.match(app,/overallVelocityY=pickupHold.flickStartAt/);
+  assert.match(app,/Math.min\(segmentVelocityY,overallVelocityY\)/);
 });
