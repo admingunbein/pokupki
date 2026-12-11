@@ -74,12 +74,14 @@ test('third page supports two-direction swipes without changing tasks and buys',
   assert.equal(getPageOpacities(2).pickup,1);
 });
 test('short, quick upward flick triggers before finger reaches the top box',()=>{
-  assert.equal(pickupThrowEligible(-28,-.45,0),true); // only 28px upward
-  assert.equal(pickupThrowEligible(-36,-.9,12),true); // diagonally upward is fine
+  assert.equal(pickupThrowEligible(-16,-.45,0),true); // only 16px upward
+  assert.equal(pickupThrowEligible(-20,-.9,8),true); // slightly diagonal flick is fine
+  assert.equal(pickupThrowEligible(-16,-.33,0),false); // velocity gate remains
+  assert.equal(pickupThrowEligible(-16,-.6,14),false); // horizontal drift stays blocked
   assert.equal(pickupThrowEligible(-140,-.8,0),true); // larger flick still works
 });
 test('slow scroll, tap, horizontal gesture and downwards motion never send to PVZ',()=>{
-  assert.equal(pickupThrowEligible(-27,-2,0),false); // fast but too little motion
+  assert.equal(pickupThrowEligible(-15,-2,0),false); // fast but too little motion
   assert.equal(pickupThrowEligible(-60,-.12,0),false); // slow upward drag
   assert.equal(pickupThrowEligible(-35,-.8,45),false); // horizontal swipe
   assert.equal(pickupThrowEligible(30,-3,0),false); // wrong direction
@@ -118,4 +120,6 @@ test('PVZ visual guidance promises a short flick, not drag-and-drop',async()=>{
   assert.match(app,/lastMoveAt=0;pickupHold.flickStartAt=0;/);
   assert.match(app,/overallVelocityY=pickupHold.flickStartAt/);
   assert.match(app,/Math.min\(segmentVelocityY,overallVelocityY\)/);
+  assert.match(app,/firstMoveIsLate/);
+  assert.match(app,/!pickupHold.lastMoveWasUnreliable && pickupThrowEligible/);
 });

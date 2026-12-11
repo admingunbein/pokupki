@@ -773,7 +773,7 @@ function showPickupGesture() {
   }
   pickupHold.active=true;pickupHold.activatedAt=Date.now();
   pickupHold.lastMoveAt=0;pickupHold.flickStartAt=0;
-  pickupHold.lastVelocityY=0;pickupHold.thrown=false;
+  pickupHold.lastVelocityY=0;pickupHold.lastMoveWasUnreliable=false;pickupHold.thrown=false;
   pageDrag=null;pull=null;resetPull();
   const rect=pickupHold.rect, floating=$('pickup-floating');
   floating.textContent=item.title;
@@ -797,7 +797,7 @@ function confirmPickupGesture() {
     notice('ПВЗ не изменён: проверьте, сохранён ли список на этом iPhone.');
     return;
   }
-  // Auto-launch to PVZ from the finger position, even after only ~30px of travel.
+  // Auto-launch to PVZ from the finger position, even after only ~16px of travel.
   // Membership is queued durably BEFORE animation; the visual path cannot lose it.
   const floating=$('pickup-floating'), drop=$('pickup-drop');
   const dropRect=drop.getBoundingClientRect();
@@ -834,6 +834,10 @@ document.addEventListener('touchmove',event=>{
   event.preventDefault();
   if(pickupHold.thrown)return; // Ignore trailing touch events during flight.
   const now=Date.now();
+  // A first coalesced touchmove can represent a long, slow drag. Never
+  // manufacture a fast flick from that single late event.
+  const firstMoveIsLate = !pickupHold.lastMoveAt && (now-pickupHold.activatedAt)>240;
+  pickupHold.lastMoveWasUnreliable=firstMoveIsLate;
   // The clock starts on MOVE, not on long-press activation. Waiting after
   // the box appears must not make a subsequent fast flick look "slow".
   if(!pickupHold.flickStartAt && Math.hypot(dx,dy)>3)
@@ -848,13 +852,13 @@ document.addEventListener('touchmove',event=>{
   pickupHold.lastX=t.clientX;pickupHold.lastY=t.clientY;
   pickupHold.lastMoveAt=now;pickupHold.lastVelocityY=velocityY;
   positionFloating(t.clientX,t.clientY);
-  if(pickupThrowEligible(dy,velocityY,dx)){
+  if(!firstMoveIsLate && pickupThrowEligible(dy,velocityY,dx)){
     pickupHold.thrown=true;
     suppressBuyClickUntil=now+1000;
     confirmPickupGesture(); // Take over the flight without waiting for touchend.
     return;
   }
-  $('pickup-drop').classList.toggle('ready',dy<-18 && Math.abs(dx)<Math.abs(dy));
+  $('pickup-drop').classList.toggle('ready',dy<-10 && Math.abs(dx)<Math.abs(dy));
 },{passive:false,capture:true});
 document.addEventListener('touchend',event=>{
   if(!pickupHold)return;
@@ -870,7 +874,7 @@ document.addEventListener('touchend',event=>{
   const endVelocity=(t.clientY-pickupHold.lastY)/dt;
   const velocityY=Math.min(endVelocity,
     now-(pickupHold.lastMoveAt||pickupHold.activatedAt)<110 ? pickupHold.lastVelocityY : 0);
-  if(pickupThrowEligible(dy,velocityY,dx)){
+  if(!pickupHold.lastMoveWasUnreliable && pickupThrowEligible(dy,velocityY,dx)){
     pickupHold.thrown=true;
     positionFloating(t.clientX,t.clientY);
     confirmPickupGesture();

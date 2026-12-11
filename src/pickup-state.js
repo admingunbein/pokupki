@@ -15,5 +15,5 @@ export function pickupItems(allItems, pickupIds) {
 // the PVZ box; it is a visual destination, not a physical drop target.
 // A minimum distance plus speed and direction filters out scroll/drift.
 export function pickupThrowEligible(dy, velocityY, dx = 0) {
-  return dy <= -28 && velocityY <= -0.34 && Math.abs(dx) <= Math.abs(dy) * 0.8;
+  return dy <= -16 && velocityY <= -0.34 && Math.abs(dx) <= Math.abs(dy) * 0.8;
 }
