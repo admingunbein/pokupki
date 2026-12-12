@@ -230,7 +230,9 @@
   100%{opacity:0;transform:translate3d(var(--drift),120vh,0) rotate(var(--spin)) scale(1.15)}
 }
 /* v8.5: different entrance/exit for Vova, from behind the right edge. */
-.celebration-vova{position:absolute;z-index:1;right:-6vw;bottom:0;height:min(62dvh,560px);max-width:79vw;width:auto;object-fit:contain;transform:translate3d(110%,0,0) rotate(14deg);transform-origin:95% 85%;filter:drop-shadow(0 10px 20px rgba(45,34,40,.16));will-change:transform}
+/* Solo Vova: oversize sideways peek. The straight bottom of the cutout stays
+   below the viewport; the entire visible outline remains naturally shaped. */
+.celebration-vova{position:absolute;z-index:1;right:-78vw;bottom:-12dvh;width:148vw;max-width:none;height:auto;object-fit:contain;transform:translate3d(110%,0,0) rotate(14deg);transform-origin:88% 84%;filter:drop-shadow(0 10px 20px rgba(45,34,40,.16));will-change:transform}
 .purchase-celebration[data-variant="olya"] .celebration-vova,
 .purchase-celebration[data-variant="vova"] .celebration-olya{display:none}
 .purchase-celebration.playing[data-variant="vova"] .celebration-vova{animation:vova-celebrate 4.8s both}
@@ -243,8 +245,12 @@
 /* v8.7: fourth celebration uses TWO separate stickers with staggered entry.
    Olya + Gabi arrive from the left, while Vova (larger) appears from the right.
    Both are fully off-screen before and after the animation. */
-.celebration-olya-gabi{position:absolute;z-index:1;left:0;bottom:0;height:min(47dvh,445px);max-width:57vw;width:auto;object-fit:contain;transform:translate3d(-120%,0,0) rotate(-12deg);transform-origin:5% 90%;filter:drop-shadow(0 10px 18px rgba(45,34,40,.16));will-change:transform}
-.celebration-vova-green{position:absolute;z-index:1;right:0;bottom:0;height:min(65dvh,590px);max-width:79vw;width:auto;object-fit:contain;transform:translate3d(125%,0,0) rotate(13deg);transform-origin:95% 88%;filter:drop-shadow(0 12px 22px rgba(45,34,40,.18));will-change:transform}
+/* Family celebration: each full-size cutout peeks through its own edge.
+   The images extend below the screen so no cropped/flat source-image bottom is visible.
+   Olya + Gabi are ALWAYS above Vova in stacking order: he can never cover them.
+   Wider off-screen offsets also keep faces on opposite sides of a narrow iPhone. */
+.celebration-olya-gabi{position:absolute;z-index:1;left:-62vw;bottom:-15dvh;width:140vw;max-width:none;height:auto;object-fit:contain;transform:translate3d(-120%,0,0) rotate(-12deg);transform-origin:13% 86%;filter:drop-shadow(0 10px 18px rgba(45,34,40,.16));will-change:transform}
+.celebration-vova-green{position:absolute;z-index:0;right:-90vw;bottom:-15dvh;width:172vw;max-width:none;height:auto;object-fit:contain;transform:translate3d(125%,0,0) rotate(13deg);transform-origin:85% 85%;filter:drop-shadow(0 12px 22px rgba(45,34,40,.18));will-change:transform}
 .purchase-celebration[data-variant]:not([data-variant="family"]) .celebration-olya-gabi,
 .purchase-celebration[data-variant]:not([data-variant="family"]) .celebration-vova-green{display:none}
 .purchase-celebration.playing[data-variant="family"] .celebration-olya-gabi{animation:family-olya-gabi-celebrate 4.8s both}
@@ -252,15 +258,15 @@
 @keyframes family-olya-gabi-celebrate{
   0%{transform:translate3d(-120%,0,0) rotate(-12deg)}
   7%{transform:translate3d(-62%,0,0) rotate(-8deg)}
-  16%{transform:translate3d(3%,0,0) rotate(5deg)}
-  23%,73%{transform:translate3d(0,0,0) rotate(5deg)}
+  16%{transform:translate3d(2%,0,0) rotate(4deg)}
+  23%,73%{transform:translate3d(0,0,0) rotate(3deg)}
   88%{transform:translate3d(-40%,0,0) rotate(1deg)}
   100%{transform:translate3d(-120%,0,0) rotate(-12deg)}
 }
 @keyframes family-vova-green-celebrate{
   0%,7%{transform:translate3d(125%,0,0) rotate(13deg)}
   16%{transform:translate3d(47%,0,0) rotate(8deg)}
-  25%,74%{transform:translate3d(0,0,0) rotate(-5deg)}
+  25%,74%{transform:translate3d(0,0,0) rotate(-4deg)}
   89%{transform:translate3d(42%,0,0) rotate(3deg)}
   100%{transform:translate3d(125%,0,0) rotate(13deg)}
 }
@@ -270,7 +276,7 @@
 .purchase-celebration .celebration-confetti{width:var(--size);height:6px;background:var(--heart-color);border-radius:1.5px;font-size:0;text-shadow:none;box-shadow:0 1px 3px #00000014}
 
 /* v8.6: couple sticker peeks in from the left with a gentle inward tilt. */
-.celebration-couple{position:absolute;z-index:1;left:-3vw;bottom:0;height:min(56dvh,510px);max-width:80vw;width:auto;object-fit:contain;transform:translate3d(-112%,0,0) rotate(-13deg);transform-origin:5% 90%;filter:drop-shadow(0 10px 20px rgba(45,34,40,.16));will-change:transform}
+.celebration-couple{position:absolute;z-index:1;left:-30vw;bottom:-11dvh;width:115vw;max-width:none;height:auto;object-fit:contain;transform:translate3d(-112%,0,0) rotate(-13deg);transform-origin:5% 90%;filter:drop-shadow(0 10px 20px rgba(45,34,40,.16));will-change:transform}
 .purchase-celebration[data-variant="couple"] .celebration-olya,
 .purchase-celebration[data-variant="couple"] .celebration-vova,
 .purchase-celebration[data-variant="olya"] .celebration-couple,
@@ -296,4 +302,12 @@
   @keyframes couple-celebrate-reduced{0%,100%{opacity:0;transform:translate3d(0,0,0) rotate(7deg)}15%,82%{opacity:1;transform:translate3d(0,0,0) rotate(7deg)}}
   @keyframes vova-celebrate-reduced{0%,100%{opacity:0;transform:translate3d(0,0,0) rotate(-7deg)}15%,82%{opacity:1;transform:translate3d(0,0,0) rotate(-7deg)}}
   @keyframes olya-celebrate-reduced{0%,100%{opacity:0;transform:translate3d(-50%,0,0)}15%,82%{opacity:1;transform:translate3d(-50%,0,0)}}
+}
+
+/* Keep the celebration calibrated to portrait phones on larger viewports. */
+@media (min-width:600px){
+  .celebration-vova{width:min(148vw,660px);right:max(-78vw,-340px)}
+  .celebration-couple{width:min(115vw,520px);left:max(-30vw,-170px)}
+  .celebration-olya-gabi{width:min(140vw,610px);left:max(-62vw,-270px)}
+  .celebration-vova-green{width:min(172vw,750px);right:max(-90vw,-390px)}
 }
