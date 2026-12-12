@@ -118,7 +118,7 @@ test('PVZ box has an accessible label without swipe help and preserves the short
   assert.match(html,/pvz-box-caption"><b>ПВЗ<\/b>/);
   assert.doesNotMatch(html,/Чуть смахни вверх/);
   assert.doesNotMatch(html,/коротко смахните пальцем вверх/); // Removed redundant page-level help in v8.11.
-  assert.match(app,/PICKUP_BOX_V2_FLIGHT_MS = 760/);
+  assert.match(app,/PICKUP_BOX_V2_FLIGHT_MS = 480/);
   assert.match(app,/duration:PICKUP_BOX_V2_FLIGHT_MS/);
   assert.match(app,/lastMoveAt=0;pickupHold.flickStartAt=0;/);
   assert.match(app,/overallVelocityY=pickupHold.flickStartAt/);
@@ -137,6 +137,6 @@ test('PVZ persists before flight and keeps the landed card until the box closes'
   const finish=app.slice(app.indexOf('function finishPickupFlight('),app.indexOf('function confirmPickupGesture()'));
   assert.ok(finish.indexOf("classList.add('landed')")<finish.indexOf("style.opacity='0'"));
   assert.match(finish,/landed[\s\S]*closing[\s\S]*departing/);
-  assert.match(css,/pvz-v2-inside-hide\{0%,65%\{opacity:\.87\}/);
+  assert.match(css,/pvz-v2-inside-hide\{0%,53%\{opacity:\.87\}/);
   assert.match(css,/\.status-exit-shell>\.status-exit-visual\{\s*background:/);
 });

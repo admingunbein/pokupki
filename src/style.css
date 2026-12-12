@@ -541,7 +541,7 @@
    All three public, non-personal images are embedded in the precached CSS. */
 .pickup-drop{
   position:absolute;top:calc(16px + env(safe-area-inset-top));left:50%;
-  transform:translateX(-50%);width:min(440px,calc(100vw - 14px));
+  transform:translateX(-50%);width:min(500px,calc(100vw * 1.108));
   height:auto;aspect-ratio:384/241;border:0;border-radius:0;
   padding:0;background:transparent;color:#fff;box-shadow:none;
   display:block;font-size:inherit;letter-spacing:normal;
@@ -560,7 +560,7 @@
 .pvz-box-closed{z-index:5;opacity:0;background-image:url('data:image/png;base64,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');}
 .pvz-box-inside{
   position:absolute;left:50%;top:57%;transform:translate(-50%,-50%) rotate(-5deg);
-  width:40%;min-height:18%;max-height:23%;border-radius:8px;display:flex;
+  width:43%;min-height:18%;max-height:23%;border-radius:8px;display:flex;
   justify-content:center;align-items:center;padding:5px 7px;overflow:hidden;
   font-weight:650;font-size:clamp(10px,2.7vw,13px);line-height:1.15;
   color:#18263c;background:#fffdf9;border:1px solid #d5c7b9;
@@ -575,17 +575,17 @@
 .pvz-box-caption small{font-size:11px;font-weight:550;opacity:.87;}
 /* The card stays in the shaded interior through the FIRST part of closing.
    It is hidden by the close-image/lid BEFORE any fade can finish. */
-.pickup-drop.closing .pvz-box-open,.pickup-drop.closing .pvz-box-front{animation:pvz-v2-open-hide 640ms ease-in-out both;}
-.pickup-drop.closing .pvz-box-fold{animation:pvz-v2-fold 640ms ease-in-out both;}
-.pickup-drop.closing .pvz-box-closed{animation:pvz-v2-closed 640ms ease-in-out both;}
-.pickup-drop.closing .pvz-box-inside{animation:pvz-v2-inside-hide 640ms linear both;}
+.pickup-drop.closing .pvz-box-open,.pickup-drop.closing .pvz-box-front{animation:pvz-v2-open-hide 460ms ease-in-out both;}
+.pickup-drop.closing .pvz-box-fold{animation:pvz-v2-fold 460ms ease-in-out both;}
+.pickup-drop.closing .pvz-box-closed{animation:pvz-v2-closed 460ms ease-in-out both;}
+.pickup-drop.closing .pvz-box-inside{animation:pvz-v2-inside-hide 460ms linear both;}
 .pickup-drop.closing .pvz-box-caption{animation:pvz-v2-caption-hide 250ms ease-out both;}
-@keyframes pvz-v2-open-hide{0%,15%{opacity:1}38%,100%{opacity:0}}
-@keyframes pvz-v2-fold{0%,12%{opacity:0}33%,58%{opacity:1}78%,100%{opacity:0}}
-@keyframes pvz-v2-closed{0%,52%{opacity:0}88%,100%{opacity:1}}
-@keyframes pvz-v2-inside-hide{0%,65%{opacity:.87}89%,100%{opacity:0}}
+@keyframes pvz-v2-open-hide{0%,28%{opacity:1}76%,100%{opacity:0}}
+@keyframes pvz-v2-fold{0%,5%{opacity:0}24%,62%{opacity:1}88%,100%{opacity:0}}
+@keyframes pvz-v2-closed{0%,55%{opacity:0}91%,100%{opacity:1}}
+@keyframes pvz-v2-inside-hide{0%,53%{opacity:.87}84%,100%{opacity:0}}
 @keyframes pvz-v2-caption-hide{to{opacity:0}}
-.pickup-drop.departing{animation:pvz-v2-depart 660ms cubic-bezier(.35,.03,.77,.41) both;pointer-events:none;}
+.pickup-drop.departing{animation:pvz-v2-depart 520ms cubic-bezier(.35,.03,.77,.41) both;pointer-events:none;}
 @keyframes pvz-v2-depart{
   0%{transform:translate3d(-50%,0,0) scale(1)}
   18%{transform:translate3d(-50%,9px,0) scale(.985)}
@@ -593,7 +593,7 @@
   100%{transform:translate3d(-50%,-130vh,0) scale(.75)}
 }
 .pickup-drop.closing~.pickup-cancel,.pickup-cancel:disabled{opacity:0;pointer-events:none;}
-.pickup-gesture.pvz-leaving .pickup-gesture-glass{animation:pvz-v2-glass-leave 660ms ease-in both;}
+.pickup-gesture.pvz-leaving .pickup-gesture-glass{animation:pvz-v2-glass-leave 520ms ease-in both;}
 @keyframes pvz-v2-glass-leave{0%{opacity:1}100%{opacity:0}}
 /* The whole outgoing row should be visibly a card, including its backdrop. */
 .status-exit-shell>.status-exit-visual{
@@ -609,3 +609,20 @@
     animation:none!important;transition:none!important;
   }
 }
+
+/* POKUPKI_PVZ_BOX_V3_APPLIED: prevent native selection ONLY while interacting
+   with purchase rows or the full-screen PVZ gesture. Do not affect inputs. */
+#shopping .buy-page #items,
+#shopping .buy-page #items *,
+#shopping .buy-page #done-items,
+#shopping .buy-page #done-items *,
+#pickup-gesture,
+#pickup-gesture * {
+  -webkit-user-select:none!important;
+  user-select:none!important;
+  -webkit-touch-callout:none!important;
+  -webkit-tap-highlight-color:transparent!important;
+}
+#shopping .buy-page #items *::selection,
+#shopping .buy-page #done-items *::selection,
+#pickup-gesture *::selection{background:transparent!important;}
