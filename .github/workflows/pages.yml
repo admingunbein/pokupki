@@ -29,6 +29,7 @@ jobs:
           VITE_PRIVATE_COUPLE_OBJECT: ${{ vars.VITE_PRIVATE_COUPLE_OBJECT }}
           VITE_PRIVATE_OLYA_GABI_OBJECT: ${{ vars.VITE_PRIVATE_OLYA_GABI_OBJECT }}
           VITE_PRIVATE_VOVA_GREEN_OBJECT: ${{ vars.VITE_PRIVATE_VOVA_GREEN_OBJECT }}
+          VITE_PRIVATE_ROADTRIP_OBJECT: ${{ vars.VITE_PRIVATE_ROADTRIP_OBJECT }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
