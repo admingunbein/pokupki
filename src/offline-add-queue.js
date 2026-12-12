@@ -24,6 +24,23 @@ export function createOfflineAddQueue({ read, write, send, canSend, onEnqueue, o
     })));
   }
   function hasRow(kind, id) { return entries.some(e => e.kind === kind && e.args.p_entries.some(row => row.id === id)); }
+  // If a locally created item is also deleted before its first network attempt,
+  // never create it on the server at all. Preserve immutable attempted UUIDs.
+  function cancelUnsentRow(kind,id) {
+    if (!hasRow(kind,id)) return false;
+    if (entries.some((e,i)=>(e.attempted||(inFlight&&i===0)) && e.kind===kind &&
+      e.args.p_entries.some(row=>row.id===id))) return false;
+    const next=[];
+    for (const e of entries) {
+      if(e.kind!==kind || !e.args.p_entries.some(row=>row.id===id)){next.push(e);continue;}
+      const remaining=e.args.p_entries.filter(row=>row.id!==id);
+      if(remaining.length)next.push({...e,args:{...e.args,p_entries:remaining,p_request_id:crypto.randomUUID()}});
+    }
+    if(!persist(next))return false;
+    entries=next;
+    if(!entries.length)onDrain();else wake();
+    return true;
+  }
   function enqueue(kind, args) {
     if (!['shopping','task'].includes(kind) || !args?.p_request_id || !Array.isArray(args.p_entries) ||
       args.p_entries.length < 1 || args.p_entries.length > 50 ||
@@ -41,6 +58,10 @@ export function createOfflineAddQueue({ read, write, send, canSend, onEnqueue, o
     inFlight = true;
     const entry = entries[0]; let completed = false;
     try {
+      if(!entry.attempted){
+        entry.attempted=true;
+        if(!persist(entries)){entry.attempted=false;throw Error('Storage unavailable');}
+      }
       let result = await send(entry);
       if (stopped) return;
       if (entry.kind === 'shopping' && entry.args.p_category_id &&
@@ -79,5 +100,5 @@ export function createOfflineAddQueue({ read, write, send, canSend, onEnqueue, o
   }
   function retry() { if (retryTimer !== null) clearTimeout(retryTimer); retryTimer = null; wake(); }
   function stop() { stopped = true; if (retryTimer !== null) clearTimeout(retryTimer); }
-  return { enqueue, rows, hasRow, size:() => entries.length, wake, retry, stop };
+  return { enqueue, cancelUnsentRow, rows, hasRow, size:() => entries.length, wake, retry, stop };
 }
