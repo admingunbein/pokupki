@@ -56,7 +56,7 @@
               <div class="category-controls"><div id="category-strip" class="category-strip" role="tablist" aria-label="Категории покупок">
                 <button type="button" class="category-chip active" role="tab" aria-selected="true" data-category="all">Все</button>
                 <button type="button" class="category-chip" role="tab" aria-selected="false" data-category="general">Общие</button>
-                </div><button id="category-add" type="button" class="category-add" aria-label="Добавить категорию">＋</button></div>
+                </div><button id="category-add" type="button" class="category-add" aria-label="Добавить категорию"></button></div>
               <button id="category-delete" type="button" class="category-delete-link" hidden>Удалить категорию</button>
               <p id="categories-error" class="categories-error" role="alert" hidden></p>
             </section>
@@ -92,7 +92,6 @@
           </section>
           <section id="pickup-page" class="swipe-page pickup-page" aria-label="Что забрать" inert>
             <div class="page-heading"><h1>Что забрать <span id="pickup-count" class="count">0</span></h1></div>
-            <p class="pickup-explainer">Зажмите товар в «Что купить» и коротко смахните пальцем вверх — он сам улетит в ПВЗ. Статус «куплено» общий.</p>
             <p id="pickup-error" class="tasks-error" hidden></p>
             <div id="pickup-items" class="items pickup-items" aria-label="Товары к получению"></div>
             <details id="pickup-completed" class="pickup-completed" hidden><summary>Забрано <span id="pickup-done-count">0</span></summary>
@@ -107,9 +106,7 @@
         <div id="pickup-floating" class="pickup-floating" aria-hidden="true"></div>
         <button id="pickup-cancel" class="pickup-cancel" type="button">Отмена</button>
       </div>
-      <p class="swipe-hint">Смахните влево, чтобы открыть дела</p>
       <div class="account-actions"><button id="logout" class="text-button muted">Выйти из аккаунта</button></div>
-      <p class="footer-note">Списки общие для Вовы и Оли. Изменения сохраняются и без интернета.</p>
     </section>
 
     <dialog id="category-dialog" class="category-dialog" aria-labelledby="category-dialog-title">
@@ -146,6 +143,7 @@
         <div class="toolbar"><button id="push-enable" type="button" class="text-button">Включить уведомления</button><button id="push-disable" type="button" class="text-button muted">Отключить</button></div>
         <p id="push-status" aria-live="polite"></p>
       </details>
+      <p class="app-version" aria-label="Версия приложения">Версия <span id="app-version-number">8.17</span></p>
     </div>
   </main>
   <!-- Decorative 5-purchase milestone: never captures taps or scroll gestures. -->
@@ -156,6 +154,10 @@
     <img class="celebration-couple" alt="" decoding="async">
     <img class="celebration-olya-gabi" alt="" decoding="async">
     <img class="celebration-vova-green" alt="" decoding="async">
+    <div class="celebration-roadtrip-vehicle">
+      <div id="celebration-money-trail" class="celebration-money-trail" aria-hidden="true"></div>
+      <img class="celebration-roadtrip" alt="" decoding="async">
+    </div>
   </div>
   <script type="module" src="/src/app.js"></script>
 </body>
