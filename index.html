@@ -102,7 +102,16 @@
       </div>
       <div id="pickup-gesture" class="pickup-gesture" hidden aria-label="Перемещение в ПВЗ">
         <div class="pickup-gesture-glass" aria-hidden="true"></div>
-        <button id="pickup-drop" class="pickup-drop" type="button"><strong>↑ ОТПРАВИТЬ В ПВЗ</strong><small>Чуть смахни вверх — товар долетит сам</small></button>
+        <button id="pickup-drop" class="pickup-drop" type="button" aria-label="Отправить покупку в ПВЗ">
+          <span class="pvz-box-stage" aria-hidden="true">
+            <span class="pvz-box-art pvz-box-open"></span>
+            <span id="pvz-box-inside" class="pvz-box-inside"></span>
+            <span class="pvz-box-art pvz-box-front"></span>
+            <span class="pvz-box-art pvz-box-fold"></span>
+            <span class="pvz-box-art pvz-box-closed"></span>
+          </span>
+          <span class="pvz-box-caption"><b>ПВЗ</b></span>
+        </button>
         <div id="pickup-floating" class="pickup-floating" aria-hidden="true"></div>
         <button id="pickup-cancel" class="pickup-cancel" type="button">Отмена</button>
       </div>
