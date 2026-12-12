@@ -1,4 +1,4 @@
-:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1c3049;background:#f0f4f9;font-synthesis:none;--blue:#244d82;--muted:#596b80;--line:#dce4ef}*{box-sizing:border-box}body{margin:0}button,input,textarea{font:inherit}button,a,input,textarea,summary{-webkit-tap-highlight-color:transparent}button,summary{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #3884dc;outline-offset:3px}[hidden]{display:none!important}.app{max-width:560px;margin:0 auto;padding:calc(22px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom))}.header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;gap:12px}.brand{color:var(--blue);text-decoration:none;font-size:26px;font-weight:780;letter-spacing:-1px;display:flex;align-items:center;gap:9px}.brand-mark{background:var(--blue);color:white;width:32px;height:36px;border-radius:6px 6px 12px 12px;display:grid;place-items:center;transform:rotate(-6deg);font-size:24px}.family{font-size:14px;color:var(--muted)}h1{font-size:30px;line-height:1.16;letter-spacing:-1px;margin:0 0 16px}p{line-height:1.55}.status{font-size:14px;color:var(--muted);min-height:22px;margin-bottom:18px}.status[data-state=offline]{color:#8b4e17}.notice{background:#fff0df;color:#753e12;border:1px solid #edc69c;border-radius:10px;padding:14px;margin-bottom:20px;line-height:1.5;overflow-wrap:anywhere}.panel{background:white;border:1px solid var(--line);border-radius:18px;padding:26px 22px}.panel h1{font-size:39px;margin-top:18px}.intro-icon{width:54px;height:54px;background:#e8f0fc;color:var(--blue);border-radius:16px;display:grid;place-items:center;font-size:34px}.panel p{color:var(--muted)}label{display:block;font-weight:650;font-size:16px;margin:20px 0 9px}input,textarea{width:100%;border:1px solid #b5c5d8;border-radius:10px;padding:14px;background:white;color:#1c3049;font-size:17px;line-height:1.45}input:focus,textarea:focus{outline:2px solid #3884dc;outline-offset:1px}textarea{resize:vertical;min-height:100px;max-height:250px}textarea::placeholder{color:#697b91}.primary{border:0;border-radius:10px;background:var(--blue);color:white;min-height:48px;padding:12px 20px;font-weight:650;white-space:nowrap}.wide{width:100%;margin-top:22px}.hint{font-size:14px;line-height:1.45;color:var(--muted);margin:0}.panel .hint{margin-top:20px}.list-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}.list-heading h1{font-size:clamp(24px,6.6vw,32px);margin-bottom:0}.muted{color:var(--muted)}#greeting{font-size:15px;margin:0 0 7px}.count{font-size:19px;color:var(--blue);background:#dce8f8;border-radius:8px;padding:3px 8px;vertical-align:middle;white-space:nowrap}.icon-button{border:1px solid var(--line);background:white;color:var(--blue);border-radius:50%;min-width:44px;height:44px;font-size:27px}.toolbar{display:flex;justify-content:space-between;gap:10px;margin:16px 0 12px}.text-button{background:none;border:0;color:var(--blue);padding:10px 0;font-size:14px;min-height:44px}.items{background:white;border:1px solid var(--line);border-radius:14px;overflow:hidden}.item{display:flex;align-items:center;gap:14px;width:100%;padding:17px 16px;border:0;border-bottom:1px solid var(--line);text-align:left;background:white;color:inherit;min-height:76px}.item:last-child{border-bottom:0}.check{flex:0 0 25px;height:25px;border:1.5px solid #9aafc9;border-radius:50%;display:grid;place-items:center;font-size:16px;color:white}.item.done .check,.item.selected .check{background:var(--blue);border-color:var(--blue)}.item-text{min-width:0;flex:1}.item-name{display:block;font-size:18px;font-weight:550;line-height:1.35;overflow-wrap:anywhere}.item-author{display:block;font-size:13px;color:var(--muted);margin-top:5px}.item.done .item-name{text-decoration:line-through;color:var(--muted)}.item.selected{background:#eef4fc}.empty{padding:30px 20px;text-align:center}.empty strong{display:block;font-size:20px;margin-bottom:8px}.empty p{color:var(--muted);margin:0;font-size:15px}.batch-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#dce8f8;border-radius:10px;margin-bottom:12px;padding:10px;font-size:14px}#completed{margin-top:23px}#completed summary{font-size:16px;min-height:44px;padding:12px 0;color:var(--muted)}#completed .hint{margin:0 0 10px}.composer{margin-top:25px;border-top:1px solid #cad6e5;padding-top:1px}.composer-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}.footer-note{text-align:center;color:var(--muted);font-size:13px;margin:25px 0 16px}.install{margin-top:24px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}.install summary{padding:17px 0;min-height:44px}.install p{margin:0 0 12px}.loading{padding:30px 20px;color:var(--muted)}@media(max-width:350px){.app{padding-left:14px;padding-right:14px}.family{font-size:13px}.primary{padding-left:14px;padding-right:14px}}@media(prefers-reduced-motion:no-preference){button{transition:background .12s}button:active:not(:disabled){filter:brightness(.93)}}
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1c3049;background:#f0f4f9;font-synthesis:none;--blue:#244d82;--muted:#596b80;--line:#dce4ef}*{box-sizing:border-box}body{margin:0}button,input,textarea{font:inherit}button,a,input,textarea,summary{-webkit-tap-highlight-color:transparent}button,summary{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #3884dc;outline-offset:3px}[hidden]{display:none!important}.app{max-width:560px;margin:0 auto;padding:calc(22px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom))}.header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;gap:12px}.brand{color:var(--blue);text-decoration:none;font-size:26px;font-weight:780;letter-spacing:-1px;display:flex;align-items:center;gap:9px}.brand-mark{background:var(--blue);color:white;width:32px;height:36px;border-radius:6px 6px 12px 12px;display:grid;place-items:center;transform:rotate(-6deg);font-size:24px}.family{font-size:14px;color:var(--muted)}h1{font-size:30px;line-height:1.16;letter-spacing:-1px;margin:0 0 16px}p{line-height:1.55}.status{font-size:14px;color:var(--muted);min-height:22px;margin-bottom:18px}.status[data-state=offline]{color:#8b4e17}.notice{background:#fff0df;color:#753e12;border:1px solid #edc69c;border-radius:10px;padding:14px;margin-bottom:20px;line-height:1.5;overflow-wrap:anywhere}.panel{background:white;border:1px solid var(--line);border-radius:18px;padding:26px 22px}.panel h1{font-size:39px;margin-top:18px}.intro-icon{width:54px;height:54px;background:#e8f0fc;color:var(--blue);border-radius:16px;display:grid;place-items:center;font-size:34px}.panel p{color:var(--muted)}label{display:block;font-weight:650;font-size:16px;margin:20px 0 9px}input,textarea{width:100%;border:1px solid #b5c5d8;border-radius:10px;padding:14px;background:white;color:#1c3049;font-size:17px;line-height:1.45}input:focus,textarea:focus{outline:2px solid #3884dc;outline-offset:1px}textarea{resize:vertical;min-height:100px;max-height:250px}textarea::placeholder{color:#697b91}.primary{border:0;border-radius:10px;background:var(--blue);color:white;min-height:48px;padding:12px 20px;font-weight:650;white-space:nowrap}.wide{width:100%;margin-top:22px}.hint{font-size:14px;line-height:1.45;color:var(--muted);margin:0}.panel .hint{margin-top:20px}.list-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}.list-heading h1{font-size:clamp(24px,6.6vw,32px);margin-bottom:0}.muted{color:var(--muted)}#greeting{font-size:15px;margin:0 0 7px}.count{font-size:19px;color:var(--blue);background:#dce8f8;border-radius:8px;padding:3px 8px;vertical-align:middle;white-space:nowrap}.icon-button{border:1px solid var(--line);background:white;color:var(--blue);border-radius:50%;min-width:44px;height:44px;font-size:27px}.toolbar{display:flex;justify-content:space-between;gap:10px;margin:16px 0 12px}.text-button{background:none;border:0;color:var(--blue);padding:10px 0;font-size:14px;min-height:44px}.items{background:white;border:1px solid var(--line);border-radius:14px;overflow:hidden}.item{display:flex;align-items:center;gap:14px;width:100%;padding:17px 16px;border:0;border-bottom:1px solid var(--line);text-align:left;background:white;color:inherit;min-height:76px}.item:last-child{border-bottom:0}.check{flex:0 0 25px;height:25px;border:1.5px solid #9aafc9;border-radius:50%;display:grid;place-items:center;font-size:16px;color:white}.item.done .check,.item.selected .check{background:var(--blue);border-color:var(--blue)}.item-text{min-width:0;flex:1}.item-name{display:block;font-size:18px;font-weight:550;line-height:1.35;overflow-wrap:anywhere}.item-author{display:block;font-size:13px;color:var(--muted);margin-top:5px}.item.done .item-name{text-decoration:line-through;color:var(--muted)}.item.selected{background:#eef4fc}.empty{padding:30px 20px;text-align:center}.empty strong{display:block;font-size:20px;margin-bottom:8px}.empty p{color:var(--muted);margin:0;font-size:15px}.batch-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#dce8f8;border-radius:10px;margin-bottom:12px;padding:10px;font-size:14px}#completed{margin-top:23px}#completed summary{font-size:16px;min-height:44px;padding:12px 0;color:var(--muted)}#completed .hint{margin:0 0 10px}.composer{margin-top:25px;border-top:1px solid #cad6e5;padding-top:1px}.composer-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}.install{margin-top:24px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}.install summary{padding:17px 0;min-height:44px}.install p{margin:0 0 12px}.loading{padding:30px 20px;color:var(--muted)}@media(max-width:350px){.app{padding-left:14px;padding-right:14px}.family{font-size:13px}.primary{padding-left:14px;padding-right:14px}}@media(prefers-reduced-motion:no-preference){button{transition:background .12s}button:active:not(:disabled){filter:brightness(.93)}}
 /* v3: paired swipe pages, distinctly colored shopping/tasks surfaces. */
 .status[hidden]{display:none!important}.status{border:1px solid #e6b07f;background:#fff2e4;color:#814312;border-radius:12px;padding:12px 14px;min-height:0;margin:0 0 15px;line-height:1.45}
 .header{margin-bottom:20px}
@@ -42,10 +42,9 @@
 .page-indicators{display:flex;justify-content:center;align-items:center;gap:12px;margin:14px 0 2px}
 .page-dot{width:10px;height:10px;border:0;border-radius:50%;background:#c9d0dc;padding:0;min-height:10px;min-width:10px}
 .page-dot.active{background:#244d82;transform:scale(1.3)}
-.swipe-hint{text-align:center;color:#718096;font-size:12px;margin:9px 0 11px}
 .account-actions{text-align:center;border-top:1px solid #d5deea;margin-top:18px}
 .account-actions .text-button{font-size:13px}
-.footer-note{font-size:12px;margin:4px 0 10px}
+
 #help-area .install{margin-top:0}
 #help-area .install:first-child{margin-top:20px}
 #help-area .install p{line-height:1.55}
@@ -88,7 +87,6 @@
 .buy-page .composer{margin-top:24px}
 .buy-page .composer label{font-size:19px;color:#182a42;font-weight:700}
 .buy-page .composer textarea{border-radius:13px;background:#fff}
-#shopping .swipe-hint{margin:6px 0 8px}
 .category-dialog{width:min(420px,calc(100vw - 32px));border:0;border-radius:20px;box-shadow:0 22px 70px #15243b44;padding:23px;background:#fff;color:#15243b}
 .category-dialog::backdrop{background:#14213970}
 .category-dialog h2{font-size:23px;line-height:1.2;margin:0 0 9px;letter-spacing:-.5px}
@@ -117,7 +115,11 @@
 /* The category rail scrolls but the add (+) button stays pinned on the right. */
 .category-controls{display:flex;align-items:center;gap:8px;min-width:0;width:100%;touch-action:pan-x}
 .category-strip{flex:1 1 0;min-width:0;margin:0;scroll-snap-type:x proximity}
-.category-add{flex:0 0 46px;min-width:46px;height:46px;min-height:46px;border-radius:999px;touch-action:manipulation;scroll-snap-align:none}
+/* Draw the plus from two centered strokes. The fullwidth text glyph was visually
+   off-center on some iOS fonts even though the round button was centered. */
+.category-add{flex:0 0 46px;min-width:46px;height:46px;min-height:46px;border-radius:999px;touch-action:manipulation;scroll-snap-align:none;position:relative;padding:0;line-height:0;font-size:0}
+.category-add::before,.category-add::after{content:"";position:absolute;left:50%;top:50%;width:17px;height:2px;border-radius:2px;background:currentColor;transform:translate(-50%,-50%);pointer-events:none}
+.category-add::after{transform:translate(-50%,-50%) rotate(90deg)}
 .category-delete-link{display:block;background:transparent;border:0;color:#7a5264;font-size:13px;font-weight:550;padding:9px 0 0 1px;text-decoration:underline;text-underline-offset:2px;min-height:32px}
 .category-delete-link[hidden]{display:none}
 .category-delete-link:disabled{opacity:.5}
@@ -179,7 +181,7 @@
 .pickup-page{opacity:0;pointer-events:none;z-index:3}
 #shopping .pickup-page .page-heading h1{color:#875729}
 .pickup-page .count{background:#ffead2;color:#875729}
-.pickup-explainer{margin:0 0 18px;font-size:14px;color:#786955;line-height:1.55}
+
 .pickup-page .items{border-color:#e4d8c5;background:#fffaf4}
 .pickup-page .pickup-row{display:flex;align-items:stretch;background:var(--category-bg,#fff7ed);border-bottom:1px solid var(--category-border,#e3d6c5)}
 .pickup-page .pickup-row:last-child{border-bottom:0}
@@ -205,8 +207,25 @@
 /* Clear membership hint without replacing the category color. */
 #shopping .buy-page .pvz-label{display:inline-block;font-size:12px;color:#245a47;font-weight:720;margin-right:8px}
 #shopping .buy-page .pvz-label::after{content:'·';margin-left:7px;color:#748195}
-/* Suppress iOS text-selection/callout while intentionally long-pressing a row. */
-#shopping .buy-item{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+/* v8.9: A long press is an app gesture, not a request for Safari's blue
+   text highlight, selection handles or copy/share popover. Apply the rule to
+   EVERY child span as well as the shopping button itself (including bought
+   purchases). Do not change text fields, tasks, categories or help content. */
+#shopping .buy-page .buy-item,
+#shopping .buy-page .buy-item *,
+#shopping .buy-page .done-item-row,
+#shopping .buy-page .done-item-row *{
+  -webkit-user-select:none!important;
+  user-select:none!important;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;
+}
+/* The floating label is also held under a finger while the PVZ box is open. */
+#pickup-floating,#pickup-floating *{
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
 
 /* v8.4: five completed purchases, Olya's transparent sticker and heart confetti.
    Fixed outside the swipe pages: no clipping and no interference with taps. */
@@ -296,6 +315,9 @@
   .purchase-celebration.playing .celebration-couple{animation:couple-celebrate-reduced 4.8s both}
   .purchase-celebration.playing[data-variant="family"] .celebration-olya-gabi{animation:family-left-reduced 4.8s both}
   .purchase-celebration.playing[data-variant="family"] .celebration-vova-green{animation:family-right-reduced 4.8s both}
+  .purchase-celebration.playing[data-variant="roadtrip"] .celebration-roadtrip-vehicle{animation:none;opacity:1;transform:translate3d(calc(50vw - 50%),0,0)}
+  .purchase-celebration.playing[data-variant="roadtrip"] .celebration-roadtrip{animation:none}
+  .purchase-celebration.playing[data-variant="roadtrip"] .celebration-banknote{animation:none;opacity:0}
   .purchase-celebration.playing .celebration-heart{animation:none;opacity:0}
   @keyframes family-left-reduced{0%,100%{opacity:0;transform:translate3d(0,0,0) rotate(5deg)}15%,82%{opacity:1;transform:translate3d(0,0,0) rotate(5deg)}}
   @keyframes family-right-reduced{0%,100%{opacity:0;transform:translate3d(0,0,0) rotate(-5deg)}15%,82%{opacity:1;transform:translate3d(0,0,0) rotate(-5deg)}}
@@ -304,6 +326,66 @@
   @keyframes olya-celebrate-reduced{0%,100%{opacity:0;transform:translate3d(-50%,0,0)}15%,82%{opacity:1;transform:translate3d(-50%,0,0)}}
 }
 
+
+/* v8.13: roadtrip glides LEFT -> RIGHT without holding a center pose.
+   The small oscillation belongs to the photo, independent of linear travel.
+   Bills are children of the vehicle but layered BEHIND its cutout. */
+.celebration-roadtrip-vehicle{
+  position:absolute;z-index:1;left:0;bottom:-6dvh;width:122vw;max-width:none;
+  transform:translate3d(-110%,0,0);will-change:transform
+}
+.celebration-roadtrip{
+  position:relative;z-index:2;display:block;width:100%;height:auto;
+  transform-origin:50% 75%;will-change:transform;
+  filter:drop-shadow(0 10px 20px rgba(34,28,21,.18))
+}
+.celebration-money-trail{position:absolute;z-index:0;inset:0;overflow:visible}
+.celebration-banknote{
+  position:absolute;left:3%;bottom:var(--emit-y);z-index:0;
+  display:grid;place-items:center;
+  width:var(--bill-width);height:calc(var(--bill-width) * .52);
+  border:1px solid rgba(42,94,66,.45);border-radius:3px;
+  background:var(--bill-color);color:#3a7755;
+  font:700 11px/1 system-ui,-apple-system,sans-serif;
+  box-shadow:0 2px 3px #0000001f;opacity:0;
+  transform:translate3d(0,0,0) rotate(0deg) scale(.6);
+  will-change:transform,opacity
+}
+.celebration-banknote::before{
+  content:"";position:absolute;inset:2px;
+  border:1px solid rgba(55,109,66,.28);border-radius:1px
+}
+.purchase-celebration[data-variant]:not([data-variant="roadtrip"]) .celebration-roadtrip-vehicle{display:none}
+.purchase-celebration[data-variant="roadtrip"] .celebration-olya,
+.purchase-celebration[data-variant="roadtrip"] .celebration-vova,
+.purchase-celebration[data-variant="roadtrip"] .celebration-couple,
+.purchase-celebration[data-variant="roadtrip"] .celebration-olya-gabi,
+.purchase-celebration[data-variant="roadtrip"] .celebration-vova-green{display:none}
+.purchase-celebration.playing[data-variant="roadtrip"] .celebration-roadtrip-vehicle{
+  animation:roadtrip-drive 4.8s linear both
+}
+@keyframes roadtrip-drive{
+  0%{transform:translate3d(-110%,0,0)}
+  100%{transform:translate3d(calc(100vw + 8%),0,0)}
+}
+.purchase-celebration.playing[data-variant="roadtrip"] .celebration-roadtrip{
+  animation:roadtrip-bob .82s ease-in-out infinite alternate
+}
+@keyframes roadtrip-bob{
+  0%{transform:translate3d(0,0,0) rotate(-.65deg)}
+  100%{transform:translate3d(0,-3px,0) rotate(.65deg)}
+}
+.purchase-celebration.playing[data-variant="roadtrip"] .celebration-banknote{
+  animation:roadtrip-money-fall var(--life) cubic-bezier(.12,.46,.3,1) var(--delay) both
+}
+@keyframes roadtrip-money-fall{
+  0%{opacity:0;transform:translate3d(8px,0,0) rotate(-20deg) scale(.65)}
+  15%{opacity:1}
+  78%{opacity:.9}
+  100%{opacity:0;transform:translate3d(calc(-55vw - var(--lag)),var(--drop),0) rotate(var(--spin)) scale(.85)}
+}
+@media (min-width:600px){.celebration-roadtrip-vehicle{width:min(122vw,650px)}}
+
 /* Keep the celebration calibrated to portrait phones on larger viewports. */
 @media (min-width:600px){
   .celebration-vova{width:min(148vw,660px);right:max(-78vw,-340px)}
@@ -311,3 +393,109 @@
   .celebration-olya-gabi{width:min(140vw,610px);left:max(-62vw,-270px)}
   .celebration-vova-green{width:min(172vw,750px);right:max(-90vw,-390px)}
 }
+
+/* v8.10: unobtrusive build version under the two disclosure rows. */
+#help-area .app-version{
+  margin:12px 0 0;
+  padding:0;
+  color:#718096;
+  font-size:12px;
+  font-weight:400;
+  line-height:1.35;
+  text-align:center;
+  letter-spacing:0;
+}
+
+/* v8.12: the orange in-app notice can be dismissed with an upward flick.
+   The gesture applies ONLY to this banner, never to shopping lists or inputs. */
+#notice.notice{
+  touch-action:none;
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+  will-change:transform,opacity;
+  transition:transform 220ms cubic-bezier(.22,1,.36,1),opacity 220ms ease-out;
+}
+#notice.notice--dragging{transition:none}
+#notice.notice--dismissing{pointer-events:none}
+@media (prefers-reduced-motion:reduce){
+  #notice.notice{transition:none}
+}
+
+/* v8.16 — approved check-and-sink motion.
+   The checked row occupies a collapsing slot. Following rows are painted
+   ABOVE its shrinking/translucent cutout, so it actually disappears beneath
+   them, not in front of them. A last row only fades/scales in place. */
+.items{position:relative}
+.status-exit-shell{
+  display:block;position:relative;z-index:0;height:var(--exit-row-height);
+  min-height:0;overflow:visible;pointer-events:none;
+}
+.status-exit-visual{
+  position:absolute!important;inset:0 auto auto 0;width:100%;
+  transform-origin:center center;transform:translate3d(0,0,0) scale(1);
+  opacity:1;pointer-events:none!important;will-change:transform,opacity;
+  transition:transform 285ms cubic-bezier(.22,.75,.30,1),
+             opacity 275ms cubic-bezier(.22,.75,.30,1);
+}
+.status-exit-shell.status-exit-covered.status-exit-running{
+  height:0;
+  transition:height 410ms cubic-bezier(.16,.92,.25,1);
+}
+.status-exit-shell.status-exit-covered.status-exit-running>.status-exit-visual{
+  transform:translate3d(0,23px,0) scale(.84);
+  opacity:0;
+}
+/* When there is no following row, never translate the departing card down. */
+.status-exit-shell.status-exit-last.status-exit-running{
+  height:0;
+  transition:height 290ms cubic-bezier(.16,.92,.25,1) 110ms;
+}
+.status-exit-shell.status-exit-last.status-exit-running>.status-exit-visual{
+  transform:scale(.84);opacity:0;
+  transition-duration:240ms;
+}
+/* Paint all lower rows OVER the disappearing row (including tasks and PVZ). */
+.items>.status-exit-shell~.item,
+.items>.status-exit-shell~.done-item-row,
+.items>.status-exit-shell~.pickup-row{position:relative;z-index:2}
+.items>.status-exit-shell>.item{border-bottom:1px solid var(--line)}
+.items>.status-exit-shell.status-exit-last>.item{border-bottom:0}
+.status-round-top{
+  border-top-left-radius:0;border-top-right-radius:0;
+  transition:border-top-left-radius 410ms cubic-bezier(.16,.92,.25,1),
+             border-top-right-radius 410ms cubic-bezier(.16,.92,.25,1);
+}
+.status-round-top.status-round-active{border-top-left-radius:15px;border-top-right-radius:15px}
+.status-round-bottom{
+  border-bottom-left-radius:0;border-bottom-right-radius:0;
+  transition:border-bottom-left-radius 410ms cubic-bezier(.16,.92,.25,1),
+             border-bottom-right-radius 410ms cubic-bezier(.16,.92,.25,1);
+}
+.status-round-bottom.status-round-active{border-bottom-left-radius:15px;border-bottom-right-radius:15px}
+/* Corners remain correct once the last/first sibling is truly removed. */
+.items>.item:first-child,
+.items>.done-item-row:first-child,
+.items>.pickup-row:first-child{border-top-left-radius:inherit;border-top-right-radius:inherit}
+.items>.item:last-child,
+.items>.done-item-row:last-child,
+.items>.pickup-row:last-child{border-bottom-left-radius:inherit;border-bottom-right-radius:inherit}
+.status-check-pop{animation:status-check-pop 180ms cubic-bezier(.1,.8,.25,1) both}
+@keyframes status-check-pop{0%{transform:scale(.65)}65%{transform:scale(1.09)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){
+  .status-exit-shell,.status-exit-visual,.status-round-top,.status-round-bottom,
+  .status-check-pop{transition:none!important;animation:none!important}
+}
+
+/* Single-item lists morph straight to their real empty-state height: no bounce
+   when the placeholder replaces the checked row. */
+.status-exit-empty{
+  position:absolute;top:0;left:0;width:100%;opacity:0;
+  pointer-events:none;transition:opacity 180ms ease 115ms;
+}
+.status-exit-shell.status-exit-has-empty.status-exit-running{
+  height:var(--exit-empty-height);
+  transition:height 410ms cubic-bezier(.16,.92,.25,1);
+}
+.status-exit-shell.status-exit-has-empty.status-exit-running>.status-exit-empty{opacity:1}
+.status-exit-shell.status-exit-has-empty.status-exit-running>.status-exit-visual{transition-delay:0ms}

@@ -124,7 +124,8 @@ test('new code does not perform server work in task tap path', () => {
   assert.doesNotMatch(handler,/await\s+sendPending|await\s+refresh|db\.rpc/);
   assert.match(source,/function paintTaskImmediately\(id\)/);
   assert.match(source,/function refreshTasksFast\(\)/);
-  assert.match(source,/onChange:\(entry, phase\) => \{[\s\S]*?paintTaskImmediately\(entry\.args\.p_task_id\)/);
+  assert.match(source,/onChange:\(entry, phase\) => \{[\s\S]*?rowExitAnimator\.play/);
+  assert.match(source,/commit:\(\) => paintTaskImmediately\(id\)/);
   assert.match(source,/taskQueue\?\.retry\(\)/);
   assert.match(source,/taskQueue\?\.stop\(\)/);
   assert.match(source,/set_shopping_task_done/);

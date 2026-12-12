@@ -42,7 +42,8 @@ test('completed items may be deleted one-by-one or together with confirmation', 
     assert.match(html,new RegExp(`id="${id}"`));
   }
   assert.match(app,/class=\\?"delete-done-item/);
-  assert.match(app,/rpc:'delete_completed_shopping_items'/);
+  assert.match(app,/createShoppingDeleteQueue/);
+  assert.match(app,/deleteQueue\?\.enqueue\(remote\)/);
   assert.match(sql,/i\.done = true/);
   assert.match(sql,/i\.version=c\.version/);
 });

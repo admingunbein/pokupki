@@ -1,5 +1,5 @@
 // Decorative variations only; never change shopping state, queue or server calls.
-export const STICKER_VARIANTS = Object.freeze(['olya', 'vova', 'couple', 'family']);
+export const STICKER_VARIANTS = Object.freeze(['olya', 'vova', 'couple', 'family', 'roadtrip']);
 // Family scene has TWO separate private images. Never show it half-loaded.
 export function availableCelebrationVariants(loadedSources = []) {
   const loaded = new Set(loadedSources);
@@ -19,7 +19,7 @@ export function chooseCelebrationSticker(available = [], random = Math.random())
 }
 
 export function particleCharacter(variant) {
-  return variant === 'family' ? '' : variant === 'vova' ? '😊' : variant === 'couple' ? '★' : '♥';
+  return (variant === 'family' || variant === 'roadtrip') ? '' : variant === 'vova' ? '😊' : variant === 'couple' ? '★' : '♥';
 }
 
 // Private on-device storage, scoped to the logged-in user and Supabase project.
@@ -52,18 +52,42 @@ async function withStore(mode, callback) {
 export function stickerCacheKey(project, userId, bucket, path) {
   return [project, userId, bucket, path].map(x => String(x || '')).join('|');
 }
+// A cached image is displayed immediately, including offline. Revalidate it at
+// most once a day so every iPhone reconnection does not download all six images.
+// A new Storage object path always creates a new cache key and loads immediately.
+export const PRIVATE_STICKER_RECHECK_MS = 24 * 60 * 60 * 1000;
+export function shouldRecheckPrivateSticker(checkedAt, now = Date.now()) {
+  return !Number.isFinite(checkedAt) || checkedAt <= 0 || !Number.isFinite(now)
+    || now < checkedAt || now - checkedAt >= PRIVATE_STICKER_RECHECK_MS;
+}
+// Upgrade the *value* stored in the existing IndexedDB store, not its schema.
+// Old installs contain raw Blobs; they remain readable and get revalidated once.
+export function asPrivateStickerEntry(value) {
+  if (typeof Blob === 'undefined') return null;
+  if (value instanceof Blob) return value.size > 0 ? { blob: value, checkedAt: 0 } : null;
+  if (!value || !(value.blob instanceof Blob) || !value.blob.size) return null;
+  return {
+    blob: value.blob,
+    checkedAt: Number.isFinite(value.checkedAt) && value.checkedAt > 0 ? value.checkedAt : 0,
+  };
+}
+export async function readCachedPrivateStickerEntry(cacheKey) {
+  try { return asPrivateStickerEntry(await withStore('readonly', store => store.get(cacheKey))); }
+  catch { return null; }
+}
+// Backward-compatible Blob-only API, including for existing callers/tests.
 export async function readCachedPrivateSticker(cacheKey) {
-  try {
-    const blob = await withStore('readonly', store => store.get(cacheKey));
-    return typeof Blob !== 'undefined' && blob instanceof Blob && blob.size > 0 ? blob : null;
-  } catch { return null; }
+  return (await readCachedPrivateStickerEntry(cacheKey))?.blob || null;
 }
 export async function deleteCachedPrivateSticker(cacheKey) {
   try { await withStore('readwrite', store => store.delete(cacheKey)); } catch {}
 }
-export async function writeCachedPrivateSticker(cacheKey, blob) {
-  try { await withStore('readwrite', store => store.put(blob, cacheKey)); return true; }
-  catch { return false; } // A full iPhone storage quota must not break shopping.
+export async function writeCachedPrivateSticker(cacheKey, blob, checkedAt = Date.now()) {
+  if (typeof Blob === 'undefined' || !(blob instanceof Blob) || !blob.size) return false;
+  try {
+    await withStore('readwrite', store => store.put({ blob, checkedAt }, cacheKey));
+    return true;
+  } catch { return false; } // A full iPhone storage quota must not break shopping.
 }
 
 // Storage.download() sends the signed-in Supabase auth context and honors

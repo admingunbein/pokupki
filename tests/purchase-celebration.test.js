@@ -7,6 +7,7 @@ const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const style = await readFile(new URL('../src/style.css', import.meta.url), 'utf8');
 const sw = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+const loader = await readFile(new URL('../src/sticker-loader.js', import.meta.url), 'utf8');
 
 test('fifth, tenth and later checked products trigger a celebration exactly once per crossed threshold', () => {
   assert.equal(CELEBRATION_INTERVAL, 5);
@@ -33,7 +34,7 @@ test('celebration is triggered only after successfully enqueuing a local checked
   const start = app.indexOf('function setDone(rows, done)');
   const end = app.indexOf('function setTaskDone', start);
   const handler = app.slice(start,end);
-  assert.match(handler,/checkboxQueue\.enqueue\(args\)/);
+  assert.match(handler,/checkboxQueue\.enqueue\(args, items\)/);
   assert.match(handler,/else if \(done\)\s*\{[^}]*noteCheckedPurchases\(rows\.filter\(row => !row\.done\)\.length\)/s);
   assert.doesNotMatch(handler,/await\s+db\.rpc/);
   const queueChange = app.slice(app.indexOf('onChange:(entry, phase)'),app.indexOf('onCommit:args'));
@@ -70,5 +71,5 @@ test('no private portraits are committed to public Pages assets or its precache'
   assert.equal(publicNames.some(x => /sticker|olya|vova|couple/i.test(x)),false);
   assert.doesNotMatch(sw,/olya-sticker\.webp|vova-sticker\.webp|couple-sticker\.webp/);
   assert.doesNotMatch(html,/sticker\.webp/);
-  assert.match(app,/fetchPrivateSticker\(db, privateStickerBucket, objectPath\)/);
+  assert.match(loader,/download\(client, bucket, objectPath\)/);
 });
