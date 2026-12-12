@@ -121,8 +121,8 @@ test('all four available animations have identical 25 percent lottery intervals'
 test('family uses separate private cutouts from left and right with one shared confetti overlay',()=>{
   assert.match(html,/class="celebration-olya-gabi"/);
   assert.match(html,/class="celebration-vova-green"/);
-  assert.match(css,/\.celebration-olya-gabi\{[^}]*left:0/);
-  assert.match(css,/\.celebration-vova-green\{[^}]*right:0/);
+  assert.match(css,/\.celebration-olya-gabi\{[^}]*left:-62vw/);
+  assert.match(css,/\.celebration-vova-green\{[^}]*right:-90vw/);
   assert.match(css,/@keyframes family-olya-gabi-celebrate/);
   assert.match(css,/@keyframes family-vova-green-celebrate/);
   assert.match(css,/\.purchase-celebration\.playing\[data-variant="family"\] \.celebration-olya-gabi/);
