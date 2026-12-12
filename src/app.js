@@ -1220,10 +1220,9 @@ function showPickupGesture() {
 }
 // UI-only. A swipe updates the durable offline queue BEFORE any flight starts.
 // v2 rule: keep the card visible on the box floor until the flaps actually hide it.
-const PICKUP_BOX_V2_FLIGHT_MS = 760;
-const PICKUP_BOX_V2_LAND_HOLD_MS = 170;
-const PICKUP_BOX_V2_CLOSE_MS = 640;
-const PICKUP_BOX_V2_DEPART_MS = 660;
+const PICKUP_BOX_V2_FLIGHT_MS = 480;
+const PICKUP_BOX_V2_CLOSE_MS = 460;
+const PICKUP_BOX_V2_DEPART_MS = 520;
 let pvzFlight = null, pvzFlightFallback = null, pvzPhaseTimer = null;
 let pvzAnimationActive = false, pvzSequenceId = 0;
 function clearPickupMotion() {
@@ -1259,20 +1258,17 @@ function finishPickupFlight(sequenceId) {
   // This is a visual handoff: the same title is now on the floor, shaded by
   // the walls. Never hide the flying card BEFORE the inside copy is painted.
   const drop = $('pickup-drop');
-  drop.classList.add('landed');
+  drop.classList.add('landed'); // Inside card is painted BEFORE the flying copy is hidden.
   $('pickup-floating').style.opacity='0';
+  // No idle hold: the flaps begin closing as soon as the card reaches the floor.
+  drop.classList.add('closing');
   pvzPhaseTimer=setTimeout(()=>{
     if (sequenceId !== pvzSequenceId) return;
     pvzPhaseTimer=null;
-    drop.classList.add('closing');
-    pvzPhaseTimer=setTimeout(()=>{
-      if (sequenceId !== pvzSequenceId) return;
-      pvzPhaseTimer=null;
-      drop.classList.add('departing');
-      $('pickup-gesture').classList.add('pvz-leaving');
-      pvzPhaseTimer=setTimeout(closePickupGesture,PICKUP_BOX_V2_DEPART_MS);
-    },PICKUP_BOX_V2_CLOSE_MS);
-  },PICKUP_BOX_V2_LAND_HOLD_MS);
+    drop.classList.add('departing');
+    $('pickup-gesture').classList.add('pvz-leaving');
+    pvzPhaseTimer=setTimeout(closePickupGesture,PICKUP_BOX_V2_DEPART_MS);
+  },PICKUP_BOX_V2_CLOSE_MS);
 }
 function confirmPickupGesture() {
   if (pvzAnimationActive) return;
@@ -1282,7 +1278,7 @@ function confirmPickupGesture() {
     notice('ПВЗ не изменён: проверьте, сохранён ли список на этом iPhone.');
     return;
   }
-  // The actual swipe/hold thresholds are unchanged. Only the flight is slower.
+  // The swipe/hold thresholds are unchanged; the flight has a shorter, uninterrupted landing.
   pvzAnimationActive=true;
   if (pickupHold) pickupHold.thrown=true;
   $('pickup-cancel').disabled=true;
@@ -1307,7 +1303,7 @@ function confirmPickupGesture() {
     {transform:floating.style.transform,opacity:1,filter:'brightness(1)',offset:0},
     {transform:travel(.7,.74,Math.max(scale*1.35,.67),-3),opacity:1,filter:'brightness(1)',offset:.67},
     {transform:travel(1,1,scale,-5),opacity:.86,filter:'brightness(.76)',offset:1}
-  ],{duration:PICKUP_BOX_V2_FLIGHT_MS,easing:'cubic-bezier(.19,.62,.22,1)',fill:'forwards'});
+  ],{duration:PICKUP_BOX_V2_FLIGHT_MS,easing:'cubic-bezier(.25,.58,.48,1)',fill:'forwards'});
   pvzFlight=animation;
   animation.onfinish=()=>finishPickupFlight(seq);
   // iOS Safari can skip animationfinish on tab deactivation. No data loss.
