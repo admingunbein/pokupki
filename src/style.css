@@ -541,7 +541,7 @@
    All three public, non-personal images are embedded in the precached CSS. */
 .pickup-drop{
   position:absolute;top:calc(16px + env(safe-area-inset-top));left:50%;
-  transform:translateX(-50%);width:min(500px,calc(100vw * 1.108));
+  transform:translateX(-50%);width:min(500px, calc(100vw + 42px));
   height:auto;aspect-ratio:384/241;border:0;border-radius:0;
   padding:0;background:transparent;color:#fff;box-shadow:none;
   display:block;font-size:inherit;letter-spacing:normal;
