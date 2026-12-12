@@ -8,7 +8,11 @@ const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
 
 function target(insidePurchase) {
   return { closest: selector => {
-    assert.equal(selector, '#shopping .buy-page .buy-item');
+    const targets = selector.split(', ');
+    for (const scope of ['#shopping .buy-page .buy-item', '#shopping .buy-page .done-item-row', '#pickup-floating', '#pickup-drop']) {
+      assert.ok(targets.includes(scope), `missing selection guard: ${scope}`);
+    }
+    assert.equal(targets.length,4);
     return insidePurchase ? {className:'buy-item'} : null;
   }};
 }
