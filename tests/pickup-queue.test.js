@@ -111,15 +111,32 @@ test('PVZ long press starts sooner and enlarged drop zone works on narrow phones
   assert.match(css,/\.pickup-gesture-glass\{[^}]*backdrop-filter:blur\(8px\)/);
 });
 
-test('PVZ visual guidance promises a short flick, not drag-and-drop',async()=>{
+test('PVZ box has an accessible label without swipe help and preserves the short-flick gesture',async()=>{
   const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
   const app=await readFile(new URL('../src/app.js',import.meta.url),'utf8');
-  assert.match(html,/Чуть смахни вверх — товар долетит сам/);
+  assert.match(html,/id="pickup-drop"[^>]*aria-label="Отправить покупку в ПВЗ"/);
+  assert.match(html,/pvz-box-caption"><b>ПВЗ<\/b>/);
+  assert.doesNotMatch(html,/Чуть смахни вверх/);
   assert.doesNotMatch(html,/коротко смахните пальцем вверх/); // Removed redundant page-level help in v8.11.
-  assert.match(app,/duration:340/);
+  assert.match(app,/PICKUP_BOX_V2_FLIGHT_MS = 760/);
+  assert.match(app,/duration:PICKUP_BOX_V2_FLIGHT_MS/);
   assert.match(app,/lastMoveAt=0;pickupHold.flickStartAt=0;/);
   assert.match(app,/overallVelocityY=pickupHold.flickStartAt/);
   assert.match(app,/Math.min\(segmentVelocityY,overallVelocityY\)/);
   assert.match(app,/firstMoveIsLate/);
   assert.match(app,/!pickupHold.lastMoveWasUnreliable && pickupThrowEligible/);
+});
+
+test('PVZ persists before flight and keeps the landed card until the box closes',async()=>{
+  const app=await readFile(new URL('../src/app.js',import.meta.url),'utf8');
+  const css=await readFile(new URL('../src/style.css',import.meta.url),'utf8');
+  const confirm=app.slice(app.indexOf('function confirmPickupGesture()'),app.indexOf('const containerId of',app.indexOf('function confirmPickupGesture()')));
+  assert.ok(confirm.indexOf('setPickup(id,true)')>=0);
+  assert.ok(confirm.indexOf('setPickup(id,true)')<confirm.indexOf('floating.animate(['));
+  assert.match(confirm,/opacity:\.86/);
+  const finish=app.slice(app.indexOf('function finishPickupFlight('),app.indexOf('function confirmPickupGesture()'));
+  assert.ok(finish.indexOf("classList.add('landed')")<finish.indexOf("style.opacity='0'"));
+  assert.match(finish,/landed[\s\S]*closing[\s\S]*departing/);
+  assert.match(css,/pvz-v2-inside-hide\{0%,65%\{opacity:\.87\}/);
+  assert.match(css,/\.status-exit-shell>\.status-exit-visual\{\s*background:/);
 });
