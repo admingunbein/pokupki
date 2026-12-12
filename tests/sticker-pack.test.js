@@ -7,6 +7,7 @@ const app = await readFile(new URL('../src/app.js', import.meta.url),'utf8');
 const html = await readFile(new URL('../index.html', import.meta.url),'utf8');
 const css = await readFile(new URL('../src/style.css', import.meta.url),'utf8');
 const vault = await readFile(new URL('../src/sticker-pack.js', import.meta.url),'utf8');
+const loader = await readFile(new URL('../src/sticker-loader.js', import.meta.url),'utf8');
 const workflow = await readFile(new URL('../.github/workflows/pages.yml', import.meta.url),'utf8');
 
 test('three available stickers each occupy exactly one third of the random space', () => {
@@ -59,14 +60,14 @@ test('couple sticker emerges from left, tilts toward center, returns left, and i
 test('private URLs never embedded into HTML or GitHub Pages cache', () => {
   assert.doesNotMatch(html, /olya-sticker\.webp|vova-sticker\.webp|couple-sticker\.webp|supabase\.co\/storage/);
   assert.match(vault, /client\.storage\.from\(bucket\)\.download\(path\)/);
-  assert.match(app, /fetchPrivateSticker\(db, privateStickerBucket, objectPath\)/);
-  assert.match(app, /warmPrivateStickerImages\(user\?\.id\)/);
+  assert.match(loader, /download\(client, bucket, objectPath\)/);
+  assert.match(app, /warmPrivateStickerImages\(accountId\)/);
   assert.match(workflow, /VITE_PRIVATE_STICKER_BUCKET:/);
   assert.match(workflow, /VITE_PRIVATE_OLYA_OBJECT:/);
   assert.match(workflow, /VITE_PRIVATE_VOVA_OBJECT:/);
   assert.match(workflow, /VITE_PRIVATE_COUPLE_OBJECT:/);
   assert.match(app, /couple: import.meta.env.VITE_PRIVATE_COUPLE_OBJECT/);
-  assert.match(app, /Promise.all\(\['olya','vova','couple','olya-gabi','vova-green'\]/);
+  assert.match(loader, /Promise.all\(Object.entries\(paths\)/);
 });
 test('offline copy is stored account-scoped, not in the public service-worker cache', () => {
   const alice = stickerCacheKey('p','user-a','bucket','vova.webp');
@@ -75,7 +76,7 @@ test('offline copy is stored account-scoped, not in the public service-worker ca
   assert.notEqual(stickerCacheKey('p','user-a','bucket','couple.webp'), alice);
   assert.match(vault, /indexedDB\.open/);
   assert.match(vault, /withStore\('readwrite'/);
-  assert.match(app, /if \(localCopy\) acceptPrivateSticker/);
+  assert.match(loader, /if \(entry\?\.blob && !accepted\.has\(variant\)\)/);
   assert.match(app, /clearPrivateStickers\(\)/);
 });
 test('shop counters are not modified by remote notifications or sticker selection', () => {
@@ -142,4 +143,56 @@ test('private Supabase object variables for the family stickers are wired, with 
   assert.match(workflow,/VITE_PRIVATE_VOVA_GREEN_OBJECT/);
   assert.doesNotMatch(html,/\.webp|storage\/v1\/object/);
   assert.doesNotMatch(css,/\.webp|storage\/v1\/object/);
+});
+
+
+test('fifth roadtrip sticker joins the same lottery only after its private image is available', () => {
+  const four = ['olya','vova','couple','olya-gabi','vova-green'];
+  const previous = availableCelebrationVariants(four);
+  assert.deepEqual(previous,['olya','vova','couple','family']);
+  assert.deepEqual(availableCelebrationVariants(['roadtrip']),['roadtrip']);
+  assert.deepEqual(availableCelebrationVariants([...four,'roadtrip']),['olya','vova','couple','family','roadtrip']);
+  assert.equal(chooseCelebrationSticker(previous,.9999),'family');
+  const five = availableCelebrationVariants([...four,'roadtrip']);
+  for(const [sample,result] of [
+    [0,'olya'],[.19999,'olya'],[.2,'vova'],[.39999,'vova'],
+    [.4,'couple'],[.59999,'couple'],[.6,'family'],[.79999,'family'],
+    [.8,'roadtrip'],[.99999,'roadtrip']]) {
+    assert.equal(chooseCelebrationSticker(five,sample),result);
+  }
+  assert.equal(particleCharacter('roadtrip'),'');
+});
+
+test('roadtrip uses a private image and a continuously linear left-to-right drive', () => {
+  assert.match(html,/class="celebration-roadtrip-vehicle"/);
+  assert.match(html,/class="celebration-roadtrip" alt="" decoding="async"/);
+  assert.match(html,/id="celebration-money-trail"/);
+  assert.match(css,/\.purchase-celebration\.playing\[data-variant="roadtrip"\] \.celebration-roadtrip-vehicle\{[^}]*animation:roadtrip-drive 4\.8s linear both/);
+  assert.match(css,/@keyframes roadtrip-drive\{\s*0%\{transform:translate3d\(-110%,0,0\)\}\s*100%\{transform:translate3d\(calc\(100vw \+ 8%\),0,0\)\}/);
+  assert.match(css,/@keyframes roadtrip-bob/);
+  assert.match(css,/rotate\(-\.65deg\)/);
+  assert.match(css,/rotate\(\.65deg\)/);
+  assert.doesNotMatch(css,/@keyframes roadtrip-drive[^}]*?(?:25%|50%|75%)/);
+});
+
+test('money falls from behind the cutout rather than raining across faces', () => {
+  assert.match(css,/\.celebration-money-trail\{[^}]*z-index:0/);
+  assert.match(css,/\.celebration-roadtrip\{[^}]*z-index:2/);
+  assert.match(css,/\.celebration-banknote\{[^}]*bottom:var\(--emit-y\)/);
+  assert.match(css,/@keyframes roadtrip-money-fall/);
+  assert.match(css,/calc\(-55vw - var\(--lag\)\)/);
+  assert.match(app,/if \(variant === 'roadtrip'\) \{/);
+  assert.match(app,/billCount = 34/);
+  assert.match(app,/bill\.textContent = '₽'/);
+  assert.match(app,/moneyTrail\.append\(moneyFragment\)/);
+  assert.match(app,/\$\('celebration-money-trail'\)\?\.replaceChildren\(\)/);
+  assert.match(css,/\.purchase-celebration,\.purchase-celebration \*\{pointer-events:none!important\}/);
+});
+
+test('new private roadtrip sticker never becomes a public bundled asset', () => {
+  assert.match(app,/roadtrip: import\.meta\.env\.VITE_PRIVATE_ROADTRIP_OBJECT/);
+  assert.match(workflow,/VITE_PRIVATE_ROADTRIP_OBJECT: \$\{\{ vars\.VITE_PRIVATE_ROADTRIP_OBJECT \}\}/);
+  assert.match(loader,/download\(client, bucket, objectPath\)/);
+  assert.doesNotMatch(html,/roadtrip\.webp|storage\/v1\/object/);
+  assert.doesNotMatch(css,/roadtrip\.webp/);
 });

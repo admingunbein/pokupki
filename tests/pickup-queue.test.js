@@ -115,7 +115,7 @@ test('PVZ visual guidance promises a short flick, not drag-and-drop',async()=>{
   const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
   const app=await readFile(new URL('../src/app.js',import.meta.url),'utf8');
   assert.match(html,/Чуть смахни вверх — товар долетит сам/);
-  assert.match(html,/коротко смахните пальцем вверх/);
+  assert.doesNotMatch(html,/коротко смахните пальцем вверх/); // Removed redundant page-level help in v8.11.
   assert.match(app,/duration:340/);
   assert.match(app,/lastMoveAt=0;pickupHold.flickStartAt=0;/);
   assert.match(app,/overallVelocityY=pickupHold.flickStartAt/);
