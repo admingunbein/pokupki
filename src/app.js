@@ -20,6 +20,7 @@ import { applyTaskStatus } from './task-optimistic.js';
 import { createOfflineAddQueue } from './offline-add-queue.js';
 import { createShoppingDeleteQueue } from './shopping-delete-queue.js';
 import { readOfflineSnapshot, mergeLocalRows, offlineSessionId } from './offline-state.js';
+import { connectivityInfo } from './connectivity-indicator.js';
 import { ALL_CATEGORY, GENERAL_CATEGORY, categoryTheme, categoryCss, categoryName, visibleShoppingItems, targetCategoryForAdd, mayDeleteCategory } from './category-view.js';
 import './style.css';
 import packageInfo from '../package.json';
@@ -52,6 +53,8 @@ let activePage = 'buy', selectedCategory = 'general', categoryCreatePending = nu
 let checkboxQueue = null, shoppingRevision = 0;
 let taskQueue = null, taskRevision = 0, taskReconcileTimer = null;
 let offlineAddQueue = null, deleteQueue = null, offlineSnapshotAvailable = false;
+// Supabase may be unreachable even when the iPhone shows Wi-Fi / navigator.onLine.
+let serverUnavailable = false;
 let pickupQueue = null, pickupIds = new Set(), pickupRevision = 0, pickupFresh = false, pickupError = '', pickupReconcileTimer = null;
 
 let celebrationTimer = null, celebrationFallbackCount = 0;
@@ -266,6 +269,14 @@ function saveCategorySelection() {
   try { localStorage.setItem(categoryStorageKey(), selectedCategory); }
   catch { /* Optional local preference. */ }
 }
+// Only a cut-off category fades; fully visible end chips stay crisp.
+function updateCategoryEdgeFades() {
+  const rail = $('category-strip');
+  rail.classList.toggle('category-fade-left', rail.scrollLeft > 2);
+  rail.classList.toggle('category-fade-right', rail.scrollWidth - rail.scrollLeft - rail.clientWidth > 2);
+}
+$('category-strip').addEventListener('scroll', updateCategoryEdgeFades, {passive:true});
+window.addEventListener('resize', updateCategoryEdgeFades);
 function renderCategories() {
   const rail = $('category-strip');
   const previousScroll = rail.scrollLeft;
@@ -281,6 +292,7 @@ function renderCategories() {
   }).join('');
   $('category-delete').hidden = !mayDeleteCategory(selectedCategory);
   rail.scrollLeft = previousScroll;
+  requestAnimationFrame(updateCategoryEdgeFades);
   $('categories-error').textContent = categoriesError;
   $('categories-error').hidden = !categoriesError;
 }
@@ -302,18 +314,80 @@ function selectCategory(id) {
 }
 
 
+// Only one unobtrusive gear is visible in the footer. The menu exposes
+// notifications, iPhone installation instructions and connection diagnostics.
+const settingsButton = $('settings-toggle');
+const settingsPanel = $('settings-panel');
+const settingsAnchor = settingsButton.parentElement;
+function positionSettingsPanel() {
+  if (settingsPanel.hidden) return;
+  // When the list is short, the footer can sit near the top of the screen.
+  // Open the menu downwards rather than clipping it above the viewport.
+  const rect = settingsButton.getBoundingClientRect();
+  const viewportHeight = window.visualViewport?.height || window.innerHeight;
+  const above = Math.max(0, rect.top - 12);
+  const below = Math.max(0, viewportHeight - rect.bottom - 12);
+  const openBelow = above < Math.min(settingsPanel.scrollHeight, 320) && below > above;
+  settingsAnchor.classList.toggle('settings-open-below', openBelow);
+  settingsPanel.style.maxHeight = `${Math.max(40, Math.floor(openBelow ? below : above))}px`;
+}
+function setSettingsOpen(open) {
+  settingsPanel.hidden = !open;
+  settingsButton.setAttribute('aria-expanded', String(open));
+  if (!open) {
+    for (const section of settingsPanel.querySelectorAll('details')) section.open = false;
+    settingsAnchor.classList.remove('settings-open-below');
+  } else positionSettingsPanel();
+}
+settingsButton.addEventListener('click', () => setSettingsOpen(settingsPanel.hidden));
+document.addEventListener('pointerdown', event => {
+  if (!settingsPanel.hidden && !$('help-area').contains(event.target)) setSettingsOpen(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !settingsPanel.hidden) {
+    setSettingsOpen(false);
+    settingsButton.focus();
+  }
+});
+// Keep the popover compact: only one settings section is expanded at a time.
+for (const section of settingsPanel.querySelectorAll('details')) section.addEventListener('toggle', () => {
+  if (!section.open) return;
+  for (const other of settingsPanel.querySelectorAll('details')) {
+    if (other !== section && other.open) other.open = false;
+  }
+  // A disclosure can make the popover taller than the free space above it.
+  requestAnimationFrame(positionSettingsPanel);
+});
+window.addEventListener('resize', positionSettingsPanel);
+window.addEventListener('scroll', positionSettingsPanel, { passive:true });
+function renderConnectionIndicator() {
+  const pendingCount = (checkboxQueue?.size() || 0) + (taskQueue?.size() || 0) +
+    (offlineAddQueue?.size() || 0) + (pickupQueue?.size() || 0) +
+    (deleteQueue?.size() || 0) + Number(Boolean(pending));
+  const connection = connectivityInfo({
+    signedIn: Boolean(user), online: navigator.onLine,
+    serverUnavailable, hasSnapshot: offlineSnapshotAvailable, pendingCount,
+  });
+  const badge = $('connection-indicator');
+  const label = $('connection-label');
+  const details = $('connection-details');
+  const issue = Boolean(connection);
+  $('settings-offline-dot').hidden = !issue;
+  badge.dataset.state = issue ? 'offline' : user ? 'online' : 'unknown';
+  label.textContent = connection?.heading || (user ? 'Сеть доступна' : 'Не выполнен вход');
+  details.textContent = connection?.description || (user
+    ? `Сеть доступна. Список синхронизируется с сервером.${pendingCount ? ` Ожидают отправки: ${pendingCount}.` : ''}`
+    : 'Войдите в общий список, чтобы проверить соединение и синхронизацию.');
+}
+
 function status() {
-  const offline = !navigator.onLine;
-  // Healthy connectivity, background polling, and ordinary loading NEVER show a banner.
-  const message = !configured ? 'Нужна первоначальная настройка.'
-    : offline && user && offlineSnapshotAvailable ? `Без интернета: всё сохраняется на этом iPhone. Ожидают отправки: ${(checkboxQueue?.size() || 0) + (taskQueue?.size() || 0) + (offlineAddQueue?.size() || 0) + (pickupQueue?.size() || 0) + (deleteQueue?.size() || 0)}.`
-    : offline && user ? 'Нет сети и сохранённой копии списка. Подключитесь один раз к интернету.'
-    : !user ? ''
-    : !fresh && !loading ? 'Не удалось подключиться к списку покупок. Потяните экран вниз для повтора.'
-    : '';
+  // Network problems are footer-only; important action errors still use #notice.
+  const message = !configured ? 'Нужна первоначальная настройка.' : '';
   $('status').textContent = message;
   $('status').hidden = !message;
-  $('status').dataset.state = message ? 'offline' : '';
+  $('status').dataset.state = '';
+  renderConnectionIndicator();
+  const offline = !navigator.onLine;
   const buyLocked = !user || !member || !fresh;
   const taskLocked = !user || !member || !tasksFresh;
   $('add').disabled = buyLocked || (Boolean(pending) && isTaskPending());
@@ -613,6 +687,7 @@ async function refresh() {
         load: () => pagedRead('shopping_items', listId),
         onSuccess: rows => {
           if (!current()) return;
+          serverUnavailable = false;
           if (shoppingReadRevision === shoppingRevision) {
             const incoming = mergeLocalRows(rows, offlineAddQueue?.rows('shopping', accountId, listId) || []);
             const changed = !fresh || !sameVisibleRows(items, incoming,
@@ -633,10 +708,10 @@ async function refresh() {
         },
         onFailure: error => {
           if (!current()) return;
+          serverUnavailable = true;
           if (!offlineSnapshotAvailable) fresh = false;
-          notice(offlineSnapshotAvailable
-            ? 'Связи с сервером пока нет. Показываем сохранённую копию; изменения отправятся при подключении.'
-            : 'Не удалось получить свежий список. Проверьте интернет или состояние базы в Supabase, затем потяните экран вниз.');
+          // Connection failure is never a full-width alert: the saved list remains usable.
+          notice();
           renderShopping();
           renderPickup();
         },
@@ -725,11 +800,9 @@ async function refresh() {
   } catch (error) {
     if (epoch !== generation || user?.id !== accountId) return;
     if (!offlineSnapshotAvailable || error.message === 'NO_ACCESS') { fresh = false; tasksFresh = false; }
-    notice(error.message === 'NO_ACCESS'
-      ? 'Этот аккаунт ещё не подключён к общему списку.'
-      : offlineSnapshotAvailable
-        ? 'Связи с сервером пока нет. Показываем сохранённую копию; изменения отправятся при подключении.'
-        : 'Не удалось получить свежий список. Проверьте интернет или состояние базы в Supabase, затем потяните экран вниз.');
+    serverUnavailable = error.message !== 'NO_ACCESS';
+    if (error.message === 'NO_ACCESS') notice('Этот аккаунт ещё не подключён к общему списку.');
+    else notice(); // Network errors use only the small footer icon.
     if (!offlineSnapshotAvailable || error.message === 'NO_ACCESS') render();
     else status();
   } finally {
@@ -1097,6 +1170,7 @@ async function setUser(nextUser) {
   mergeQueuedAdditions();
   selectedCategory = user ? restoreCategorySelection() : 'general';
   fresh = Boolean(cached?.fresh); tasksFresh = Boolean(cached?.tasksFresh); categoriesFresh = Boolean(cached?.categoriesFresh); tasksError = ''; categoriesError = ''; realtime = false;
+  serverUnavailable = false;
   selected.clear(); selection = false;
   $('new-items').value = ''; $('new-tasks').value = ''; $('task-assignee').innerHTML = '';
   if (cached) fillAssignees();

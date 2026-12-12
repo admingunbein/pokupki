@@ -406,6 +406,36 @@
   letter-spacing:0;
 }
 
+/* v8.18: one small settings gear replaces the visible installation and
+   notifications disclosures. The detail sheet opens ABOVE the footer. */
+#help-area.footer-settings{display:flex;flex-direction:column;align-items:center;margin-top:12px;padding-top:6px}
+#help-area .footer-settings-anchor{position:relative;display:flex;justify-content:center;width:44px}
+#help-area .settings-toggle{width:44px;height:44px;border:0;background:transparent;color:#8b9aaa;display:grid;place-items:center;position:relative;padding:0;border-radius:50%;touch-action:manipulation}
+#help-area .settings-toggle svg{width:19px;height:19px;display:block}
+#help-area .settings-toggle:active{background:#e5eaf2}
+#help-area .settings-offline-dot{position:absolute;top:10px;right:9px;width:5px;height:5px;border-radius:50%;background:#c9a06b;border:1px solid #f0f4f9}
+#help-area .settings-panel{position:absolute;z-index:30;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%);width:min(310px,calc(100vw - 42px));max-height:min(410px,70dvh);overflow-y:auto;overscroll-behavior:contain;background:#fff;border:1px solid #dae2ed;border-radius:16px;box-shadow:0 12px 32px rgba(34,58,87,.13),0 2px 6px rgba(34,58,87,.05);color:#243b58;text-align:left;-webkit-overflow-scrolling:touch}
+#help-area .footer-settings-anchor.settings-open-below .settings-panel{top:calc(100% + 9px);bottom:auto}
+#help-area .settings-section{margin:0;border:0;border-bottom:1px solid #edf0f5;padding:0;color:#253f5a;font-size:13px}
+#help-area .settings-section:last-child{border-bottom:0}
+#help-area .settings-section summary{display:flex;align-items:center;gap:12px;min-height:48px;list-style:none;padding:11px 15px;cursor:pointer;font-size:14px;font-weight:550;line-height:1.3}
+#help-area .settings-section summary::-webkit-details-marker{display:none}
+#help-area .settings-section summary>svg,#help-area .connection-badge svg{display:block;width:17px;height:17px;flex-shrink:0;color:#667f9a}
+#help-area .settings-section summary::after{content:'';margin-left:auto;border:solid #a0adbe;border-width:0 1.5px 1.5px 0;padding:3px;transform:rotate(45deg);transition:transform 150ms ease}
+#help-area .settings-section[open] summary::after{transform:rotate(225deg)}
+#help-area .settings-content{padding:0 15px 13px 44px;color:#63748a;font-size:12px;line-height:1.5}
+#help-area .settings-content p{margin:0;line-height:1.5}
+#help-area .settings-content .toolbar{margin:5px 0 0;justify-content:flex-start;gap:17px}
+#help-area .settings-content .toolbar .text-button{min-height:38px;padding:5px 0;font-size:12px}
+#help-area #push-status{font-size:12px;line-height:1.4;margin:0;color:#516179}
+#help-area .connection-badge{display:grid;place-items:center;flex:0 0 17px}
+#help-area .connection-badge[data-state=offline] svg{color:#bd9869;opacity:.72}
+#help-area .connection-badge[data-state=online] svg{color:#7a9a8d}
+#help-area .connection-label{margin-left:auto;font-size:11px;font-weight:450;color:#9aa7b6;white-space:nowrap;max-width:126px;overflow:hidden;text-overflow:ellipsis}
+#help-area #settings-connection summary::after{margin-left:3px}
+#help-area .app-version{margin:0 0 3px}
+@media (prefers-reduced-motion:reduce){#help-area .settings-section summary::after{transition:none}}
+
 /* v8.12: the orange in-app notice can be dismissed with an upward flick.
    The gesture applies ONLY to this banner, never to shopping lists or inputs. */
 #notice.notice{
@@ -422,7 +452,7 @@
   #notice.notice{transition:none}
 }
 
-/* v8.16 — approved check-and-sink motion.
+/* v8.16/v8.18 — check-and-sink motion, slowed ~17% in v8.18.
    The checked row occupies a collapsing slot. Following rows are painted
    ABOVE its shrinking/translucent cutout, so it actually disappears beneath
    them, not in front of them. A last row only fades/scales in place. */
@@ -435,12 +465,12 @@
   position:absolute!important;inset:0 auto auto 0;width:100%;
   transform-origin:center center;transform:translate3d(0,0,0) scale(1);
   opacity:1;pointer-events:none!important;will-change:transform,opacity;
-  transition:transform 285ms cubic-bezier(.22,.75,.30,1),
-             opacity 275ms cubic-bezier(.22,.75,.30,1);
+  transition:transform 335ms cubic-bezier(.22,.75,.30,1),
+             opacity 325ms cubic-bezier(.22,.75,.30,1);
 }
 .status-exit-shell.status-exit-covered.status-exit-running{
   height:0;
-  transition:height 410ms cubic-bezier(.16,.92,.25,1);
+  transition:height 480ms cubic-bezier(.23,.83,.30,1);
 }
 .status-exit-shell.status-exit-covered.status-exit-running>.status-exit-visual{
   transform:translate3d(0,23px,0) scale(.84);
@@ -449,11 +479,11 @@
 /* When there is no following row, never translate the departing card down. */
 .status-exit-shell.status-exit-last.status-exit-running{
   height:0;
-  transition:height 290ms cubic-bezier(.16,.92,.25,1) 110ms;
+  transition:height 390ms cubic-bezier(.23,.83,.30,1) 130ms;
 }
 .status-exit-shell.status-exit-last.status-exit-running>.status-exit-visual{
   transform:scale(.84);opacity:0;
-  transition-duration:240ms;
+  transition-duration:335ms;
 }
 /* Paint all lower rows OVER the disappearing row (including tasks and PVZ). */
 .items>.status-exit-shell~.item,
@@ -463,14 +493,14 @@
 .items>.status-exit-shell.status-exit-last>.item{border-bottom:0}
 .status-round-top{
   border-top-left-radius:0;border-top-right-radius:0;
-  transition:border-top-left-radius 410ms cubic-bezier(.16,.92,.25,1),
-             border-top-right-radius 410ms cubic-bezier(.16,.92,.25,1);
+  transition:border-top-left-radius 480ms cubic-bezier(.23,.83,.30,1),
+             border-top-right-radius 480ms cubic-bezier(.23,.83,.30,1);
 }
 .status-round-top.status-round-active{border-top-left-radius:15px;border-top-right-radius:15px}
 .status-round-bottom{
   border-bottom-left-radius:0;border-bottom-right-radius:0;
-  transition:border-bottom-left-radius 410ms cubic-bezier(.16,.92,.25,1),
-             border-bottom-right-radius 410ms cubic-bezier(.16,.92,.25,1);
+  transition:border-bottom-left-radius 480ms cubic-bezier(.23,.83,.30,1),
+             border-bottom-right-radius 480ms cubic-bezier(.23,.83,.30,1);
 }
 .status-round-bottom.status-round-active{border-bottom-left-radius:15px;border-bottom-right-radius:15px}
 /* Corners remain correct once the last/first sibling is truly removed. */
@@ -480,7 +510,7 @@
 .items>.item:last-child,
 .items>.done-item-row:last-child,
 .items>.pickup-row:last-child{border-bottom-left-radius:inherit;border-bottom-right-radius:inherit}
-.status-check-pop{animation:status-check-pop 180ms cubic-bezier(.1,.8,.25,1) both}
+.status-check-pop{animation:status-check-pop 205ms cubic-bezier(.1,.8,.25,1) both}
 @keyframes status-check-pop{0%{transform:scale(.65)}65%{transform:scale(1.09)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){
   .status-exit-shell,.status-exit-visual,.status-round-top,.status-round-bottom,
@@ -491,11 +521,17 @@
    when the placeholder replaces the checked row. */
 .status-exit-empty{
   position:absolute;top:0;left:0;width:100%;opacity:0;
-  pointer-events:none;transition:opacity 180ms ease 115ms;
+  pointer-events:none;transition:opacity 210ms ease 135ms;
 }
 .status-exit-shell.status-exit-has-empty.status-exit-running{
   height:var(--exit-empty-height);
-  transition:height 410ms cubic-bezier(.16,.92,.25,1);
+  transition:height 480ms cubic-bezier(.23,.83,.30,1);
 }
 .status-exit-shell.status-exit-has-empty.status-exit-running>.status-exit-empty{opacity:1}
 .status-exit-shell.status-exit-has-empty.status-exit-running>.status-exit-visual{transition-delay:0ms}
+
+/* v8.18: fade ONLY where category pills are actually clipped by scrolling.
+   The add (+) button is outside this masking layer and stays fully opaque. */
+.category-strip.category-fade-left{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 16px,#000 100%);mask-image:linear-gradient(to right,transparent 0,#000 16px,#000 100%)}
+.category-strip.category-fade-right{-webkit-mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 16px),transparent 100%);mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 16px),transparent 100%)}
+.category-strip.category-fade-left.category-fade-right{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 16px,#000 calc(100% - 16px),transparent 100%);mask-image:linear-gradient(to right,transparent 0,#000 16px,#000 calc(100% - 16px),transparent 100%)}

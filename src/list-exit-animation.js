@@ -3,11 +3,12 @@
 // the duration, while its parent slot collapses and following rows cover it.
 // This module never sends requests and never writes to the offline outbox.
 export const ROW_EXIT_TIMING = Object.freeze({
-  moveMs: 285,
-  closeMs: 410,
-  lastFadeMs: 240,
-  lastCloseDelayMs: 110,
-  timeoutMs: 540,
+  moveMs: 335,
+  closeMs: 480,
+  lastFadeMs: 335,
+  lastCloseMs: 390,
+  lastCloseDelayMs: 130,
+  timeoutMs: 650,
   scale: 0.84,
 });
 
