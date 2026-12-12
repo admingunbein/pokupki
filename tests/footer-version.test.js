@@ -26,7 +26,7 @@ test('version sits under the small settings gear and its three options', () => {
 test('version label is subtle and is driven by package version', () => {
   assert.match(css, /#help-area \.app-version\s*\{[^}]*font-size:12px;[^}]*font-weight:400;/);
   assert.match(app, /packageInfo\.version\.replace/);
-  assert.equal(info.version, '8.21.0');
+  assert.equal(info.version, '8.22.0');
   assert.equal(lock.version, info.version);
   assert.equal(lock.packages[''].version, info.version);
 });
