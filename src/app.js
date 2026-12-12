@@ -1212,36 +1212,106 @@ function showPickupGesture() {
   floating.style.top=`${rect.top}px`;
   floating.style.width=`${rect.width}px`;
   floating.style.transform='translate3d(0,0,0)';
-  $('pickup-drop').classList.remove('ready');
+  floating.style.opacity='';
+  $('pickup-drop').classList.remove('ready','landed','closing','departing');
+  $('pvz-box-inside').textContent='';
   $('pickup-gesture').dataset.itemId=pickupHold.itemId;
   $('pickup-gesture').hidden=false;
 }
+// UI-only. A swipe updates the durable offline queue BEFORE any flight starts.
+// v2 rule: keep the card visible on the box floor until the flaps actually hide it.
+const PICKUP_BOX_V2_FLIGHT_MS = 760;
+const PICKUP_BOX_V2_LAND_HOLD_MS = 170;
+const PICKUP_BOX_V2_CLOSE_MS = 640;
+const PICKUP_BOX_V2_DEPART_MS = 660;
+let pvzFlight = null, pvzFlightFallback = null, pvzPhaseTimer = null;
+let pvzAnimationActive = false, pvzSequenceId = 0;
+function clearPickupMotion() {
+  ++pvzSequenceId; // Invalidates all stale completion callbacks after a cancel.
+  if (pvzFlightFallback !== null) clearTimeout(pvzFlightFallback);
+  if (pvzPhaseTimer !== null) clearTimeout(pvzPhaseTimer);
+  pvzFlightFallback = pvzPhaseTimer = null;
+  if (pvzFlight) {
+    const animation = pvzFlight;
+    pvzFlight = null;
+    animation.onfinish = null;
+    animation.cancel();
+  }
+  pvzAnimationActive = false;
+  $('pickup-floating').style.opacity = '';
+  $('pickup-drop').classList.remove('ready','landed','closing','departing');
+  $('pickup-gesture').classList.remove('pvz-leaving');
+  $('pickup-cancel').disabled = false;
+  $('pvz-box-inside').textContent = '';
+}
 function closePickupGesture() {
+  clearPickupMotion();
   if(pickupHold?.timer)clearTimeout(pickupHold.timer);
   pickupHold=null;$('pickup-gesture').hidden=true;delete $('pickup-gesture').dataset.itemId;
-  $('pickup-drop').classList.remove('ready');
+}
+function finishPickupFlight(sequenceId) {
+  if (!pvzAnimationActive || sequenceId !== pvzSequenceId) return;
+  if(pvzFlightFallback !== null)clearTimeout(pvzFlightFallback);
+  pvzFlightFallback=null;
+  if(pvzFlight){
+    const animation=pvzFlight;pvzFlight=null;animation.onfinish=null;animation.cancel();
+  }
+  // This is a visual handoff: the same title is now on the floor, shaded by
+  // the walls. Never hide the flying card BEFORE the inside copy is painted.
+  const drop = $('pickup-drop');
+  drop.classList.add('landed');
+  $('pickup-floating').style.opacity='0';
+  pvzPhaseTimer=setTimeout(()=>{
+    if (sequenceId !== pvzSequenceId) return;
+    pvzPhaseTimer=null;
+    drop.classList.add('closing');
+    pvzPhaseTimer=setTimeout(()=>{
+      if (sequenceId !== pvzSequenceId) return;
+      pvzPhaseTimer=null;
+      drop.classList.add('departing');
+      $('pickup-gesture').classList.add('pvz-leaving');
+      pvzPhaseTimer=setTimeout(closePickupGesture,PICKUP_BOX_V2_DEPART_MS);
+    },PICKUP_BOX_V2_CLOSE_MS);
+  },PICKUP_BOX_V2_LAND_HOLD_MS);
 }
 function confirmPickupGesture() {
-  const id=pickupHold?.itemId;
+  if (pvzAnimationActive) return;
+  const id=pickupHold?.itemId || $('pickup-gesture').dataset.itemId;
   if (!id || !setPickup(id,true)) {
     closePickupGesture();
     notice('ПВЗ не изменён: проверьте, сохранён ли список на этом iPhone.');
     return;
   }
-  // Auto-launch to PVZ from the finger position, even after only ~16px of travel.
-  // Membership is queued durably BEFORE animation; the visual path cannot lose it.
+  // The actual swipe/hold thresholds are unchanged. Only the flight is slower.
+  pvzAnimationActive=true;
+  if (pickupHold) pickupHold.thrown=true;
+  $('pickup-cancel').disabled=true;
+  const seq=++pvzSequenceId;
   const floating=$('pickup-floating'), drop=$('pickup-drop');
-  const dropRect=drop.getBoundingClientRect();
-  const destinationX=dropRect.left+dropRect.width/2-floating.offsetWidth/2-parseFloat(floating.style.left);
-  const destinationY=dropRect.top+dropRect.height/2-floating.offsetHeight/2-parseFloat(floating.style.top);
-  if (typeof floating.animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const animation=floating.animate([
-      {transform:floating.style.transform,opacity:1,offset:0},
-      {transform:`translate3d(${destinationX * .55}px,${destinationY * .55}px,0) scale(.8) rotate(-4deg)`,opacity:1,offset:.46},
-      {transform:`translate3d(${destinationX}px,${destinationY}px,0) scale(.2) rotate(-9deg)`,opacity:0,offset:1}
-    ],{duration:340,easing:'cubic-bezier(.12,.75,.22,1)',fill:'forwards'});
-    animation.onfinish=()=>{animation.cancel();closePickupGesture();};
-  } else closePickupGesture();
+  const inside=$('pvz-box-inside');
+  inside.textContent=floating.textContent;
+  drop.classList.remove('ready');
+  if (typeof floating.animate !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // Respect reduced motion: the transfer has already been safely committed.
+    closePickupGesture();return;
+  }
+  const insideRect=inside.getBoundingClientRect();
+  const originX=parseFloat(floating.style.left)+floating.offsetWidth/2;
+  const originY=parseFloat(floating.style.top)+floating.offsetHeight/2;
+  const dx=insideRect.left+insideRect.width/2-originX;
+  const dy=insideRect.top+insideRect.height/2-originY;
+  const scale=Math.max(.22,Math.min(.66,insideRect.width/floating.offsetWidth));
+  const travel=(x,y,k,tilt)=>`translate3d(${dx*x}px,${dy*y}px,0) scale(${k}) rotate(${tilt}deg)`;
+  // Opacity never reaches zero in flight. The shade is acquired INSIDE the box.
+  const animation=floating.animate([
+    {transform:floating.style.transform,opacity:1,filter:'brightness(1)',offset:0},
+    {transform:travel(.7,.74,Math.max(scale*1.35,.67),-3),opacity:1,filter:'brightness(1)',offset:.67},
+    {transform:travel(1,1,scale,-5),opacity:.86,filter:'brightness(.76)',offset:1}
+  ],{duration:PICKUP_BOX_V2_FLIGHT_MS,easing:'cubic-bezier(.19,.62,.22,1)',fill:'forwards'});
+  pvzFlight=animation;
+  animation.onfinish=()=>finishPickupFlight(seq);
+  // iOS Safari can skip animationfinish on tab deactivation. No data loss.
+  pvzFlightFallback=setTimeout(()=>finishPickupFlight(seq),PICKUP_BOX_V2_FLIGHT_MS+150);
 }
 for (const containerId of ['items','done-items']) $(containerId).addEventListener('touchstart',event=>{
   if(event.touches.length!==1 || selection || !user || !member || !fresh) return;
@@ -1317,13 +1387,10 @@ document.addEventListener('touchend',event=>{
     pickupHold=null;
   }
 },{capture:true,passive:true});
-document.addEventListener('touchcancel',()=>closePickupGesture(),{capture:true,passive:true});
+document.addEventListener('touchcancel',()=>{if(!pvzAnimationActive)closePickupGesture();},{capture:true,passive:true});
 $('pickup-drop').addEventListener('click',()=>{
-  // Even if touchend released without a fling, this remains a fallback button.
-  const id=pickupHold?.itemId || $('pickup-gesture').dataset.itemId;
-  closePickupGesture();
-  delete $('pickup-gesture').dataset.itemId;
-  if(id && !setPickup(id,true)) notice('Не удалось отправить в ПВЗ.');
+  // A missed flick can still be completed by tapping the cardboard box.
+  confirmPickupGesture();
 });
 $('pickup-cancel').addEventListener('click',()=>{closePickupGesture();delete $('pickup-gesture').dataset.itemId;});
 for (const containerId of ['items','done-items']) $(containerId).addEventListener('contextmenu',event=>{
