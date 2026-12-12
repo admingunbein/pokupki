@@ -18,10 +18,15 @@ function group(count,kind='item') {
   return container;
 }
 
-test('approved 84% shrink; closing ends after faster outgoing motion', () => {
+test('approved 84% shrink; all lists share slightly slower motion than v8.16', () => {
   assert.equal(ROW_EXIT_TIMING.scale,.84);
   assert.ok(ROW_EXIT_TIMING.moveMs < ROW_EXIT_TIMING.closeMs);
-  assert.ok(ROW_EXIT_TIMING.closeMs < 500);
+  assert.equal(ROW_EXIT_TIMING.moveMs, 335);
+  assert.equal(ROW_EXIT_TIMING.closeMs, 480);
+  assert.equal(ROW_EXIT_TIMING.lastFadeMs, 335);
+  assert.equal(ROW_EXIT_TIMING.lastCloseMs, 390);
+  assert.equal(ROW_EXIT_TIMING.lastCloseDelayMs, 130);
+  assert.ok(ROW_EXIT_TIMING.timeoutMs > ROW_EXIT_TIMING.closeMs);
   assert.ok(ROW_EXIT_TIMING.lastFadeMs < ROW_EXIT_TIMING.closeMs);
 });
 test('top row receives first rounding target; last row receives bottom rounding target', () => {
@@ -91,4 +96,17 @@ test('last visible task can morph directly to empty owner block', async () => {
   assert.match(motion, /--exit-empty-height/);
   assert.match(css, /\.status-exit-shell\.status-exit-has-empty\.status-exit-running\s*\{/);
   assert.match(css, /height:var\(--exit-empty-height\)/);
+});
+
+// Guard against a timer-only change: the CSS must actually reflect the timing.
+test('CSS exit timings match the shared animator on all pages', async () => {
+  const fs = await import('node:fs/promises');
+  const css = await fs.readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(css, /transition:transform 335ms cubic-bezier/);
+  assert.match(css, /transition:height 480ms cubic-bezier/);
+  assert.match(css, /transition-duration:335ms/);
+  assert.match(css, /transition:height 390ms cubic-bezier\(\.23,\.83,\.30,1\) 130ms/);
+  assert.match(css, /transition:border-top-left-radius 480ms/);
+  assert.match(css, /transition:border-bottom-left-radius 480ms/);
+  assert.match(css, /\.status-exit-shell\.status-exit-has-empty\.status-exit-running\{[^}]*height:var\(--exit-empty-height\);[^}]*480ms/s);
 });

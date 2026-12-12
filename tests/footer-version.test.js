@@ -13,17 +13,20 @@ test('removes all three swipe hints and their obsolete JS updater', () => {
   assert.doesNotMatch(app, /swipe-hint|Смахните влево, чтобы открыть дела|Смахните влево к ПВЗ или вправо к покупкам|Смахните вправо, чтобы открыть дела/);
   assert.doesNotMatch(css, /\.swipe-hint/);
 });
-test('shows the version below BOTH iPhone installation and notification disclosures', () => {
-  const installIndex = html.indexOf('<summary>Как установить на iPhone</summary>');
-  const noticeIndex = html.indexOf('<summary>Уведомления</summary>');
+test('version sits under the small settings gear and its three options', () => {
+  const gearIndex = html.indexOf('id="settings-toggle"');
+  const menuIndex = html.indexOf('id="settings-panel"');
+  const noticeIndex = html.indexOf('id="settings-notifications"');
+  const installIndex = html.indexOf('id="settings-install"');
+  const connectionIndex = html.indexOf('id="settings-connection"');
   const versionIndex = html.indexOf('id="app-version-number"');
-  assert.ok(installIndex !== -1 && installIndex < noticeIndex && noticeIndex < versionIndex);
-  assert.match(html, /class="app-version"[^>]*>Версия <span id="app-version-number">8\.17<\/span>/);
+  assert.ok(gearIndex < menuIndex && menuIndex < noticeIndex && noticeIndex < installIndex && installIndex < connectionIndex && connectionIndex < versionIndex);
+  assert.match(html, /class="app-version"[^>]*>Версия <span id="app-version-number">8\.18<\/span>/);
 });
 test('version label is subtle and is driven by package version', () => {
   assert.match(css, /#help-area \.app-version\s*\{[^}]*font-size:12px;[^}]*font-weight:400;/);
   assert.match(app, /packageInfo\.version\.replace/);
-  assert.equal(info.version, '8.17.0');
+  assert.equal(info.version, '8.18.0');
   assert.equal(lock.version, info.version);
   assert.equal(lock.packages[''].version, info.version);
 });

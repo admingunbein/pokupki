@@ -136,14 +136,36 @@
       <div class="category-dialog-buttons"><button type="button" id="cancel-delete-done" class="text-button">Отмена</button><button type="button" id="confirm-delete-done" class="primary destructive">Удалить навсегда</button></div>
     </dialog>
 
-    <div id="help-area">
-      <details class="install"><summary>Как установить на iPhone</summary><p>Откройте ссылку в Safari → «Поделиться» → «На экран “Домой”» → «Добавить». Каждый входит под своим email только при первом запуске.</p></details>
-      <details class="install"><summary>Уведомления</summary>
-        <p>Пуш-уведомления о добавленных и вычеркнутых покупках приходят второму человеку даже при закрытом приложении, если разрешены на iPhone.</p>
-        <div class="toolbar"><button id="push-enable" type="button" class="text-button">Включить уведомления</button><button id="push-disable" type="button" class="text-button muted">Отключить</button></div>
-        <p id="push-status" aria-live="polite"></p>
-      </details>
-      <p class="app-version" aria-label="Версия приложения">Версия <span id="app-version-number">8.17</span></p>
+    <div id="help-area" class="footer-settings">
+      <div class="footer-settings-anchor">
+        <button id="settings-toggle" class="settings-toggle" type="button"
+          aria-label="Настройки" aria-expanded="false" aria-controls="settings-panel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2.8v2.05m0 14.3v2.05M4.03 4.03l1.45 1.45m13.04 13.04 1.45 1.45M2.8 12h2.05m14.3 0h2.05M4.03 19.97l1.45-1.45M18.52 5.48l1.45-1.45"/>
+            <circle cx="12" cy="12" r="6.75"/><circle cx="12" cy="12" r="2.3"/>
+          </svg>
+          <span id="settings-offline-dot" class="settings-offline-dot" hidden aria-hidden="true"></span>
+        </button>
+        <div id="settings-panel" class="settings-panel" role="region" aria-label="Настройки приложения" hidden>
+          <details class="settings-section" id="settings-notifications">
+            <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 21h4"/></svg><span>Уведомления</span></summary>
+            <div class="settings-content">
+              <p>Оповещения о новых и вычеркнутых покупках приходят другому участнику, даже когда приложение закрыто.</p>
+              <div class="toolbar"><button id="push-enable" type="button" class="text-button">Включить</button><button id="push-disable" type="button" class="text-button muted">Отключить</button></div>
+              <p id="push-status" role="status" aria-live="polite"></p>
+            </div>
+          </details>
+          <details class="settings-section" id="settings-install">
+            <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M10 18.5h4"/></svg><span>На экран iPhone</span></summary>
+            <div class="settings-content"><p>Откройте приложение в Safari → «Поделиться» → «На экран „Домой“» → «Добавить». Установленная версия работает и без сети, если сохранён список.</p></div>
+          </details>
+          <details class="settings-section" id="settings-connection">
+            <summary><span id="connection-indicator" class="connection-badge" data-state="unknown" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5a15 15 0 0 1 19 0M6 13a10 10 0 0 1 12 0M9.5 16.5a5 5 0 0 1 5 0"/><circle cx="12" cy="20" r="1" fill="currentColor" stroke="none"/></svg></span><span>Подключение</span><span id="connection-label" class="connection-label">Проверяем</span></summary>
+            <div class="settings-content"><p id="connection-details" role="status" aria-live="polite">Проверяем состояние сети.</p></div>
+          </details>
+        </div>
+      </div>
+      <p class="app-version" aria-label="Версия приложения">Версия <span id="app-version-number">8.18</span></p>
     </div>
   </main>
   <!-- Decorative 5-purchase milestone: never captures taps or scroll gestures. -->
