@@ -42,7 +42,7 @@ test('app queues checkbox changes before network, and moves just one row immedia
   const start = source.indexOf('function setDone(rows, done)');
   const end = source.indexOf('function setTaskDone', start);
   const handler = source.slice(start,end);
-  assert.match(handler,/checkboxQueue.enqueue\(args\)/);
+  assert.match(handler,/checkboxQueue.enqueue\(args, items\)/);
   assert.doesNotMatch(handler,/await\s+sendPending/);
   assert.match(source,/function paintCheckboxImmediately\(id\)/);
   assert.match(source,/onChange:\(entry, phase\) =>/);
@@ -53,8 +53,8 @@ test('server acknowledgement and failed requests are managed by persistent UUID 
   assert.match(moduleSource,/onCommit\(entry.args\)/);
   assert.match(moduleSource,/entries.shift\(\)/);
   assert.match(moduleSource,/persist\(\)/);
-  assert.match(moduleSource,/onChange\(entry, 'rollback'\)/);
-  assert.match(moduleSource,/onProblem\('Пока нет подтверждения/);
+  assert.match(moduleSource,/onChange\(entry,'rollback'\)/);
+  assert.match(moduleSource,/onProblem\('Изменение сохранено на iPhone/);
 });
 
 test('authorization, categories and push code are still present', () => {

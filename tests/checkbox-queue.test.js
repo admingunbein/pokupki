@@ -136,7 +136,7 @@ test('stale first status removes only its dependent undo, not another pending pr
 });
 
 test('the UI never disables a checked row simply because its checkbox request is waiting', () => {
-  assert.match(source,/\.buy-item,\.pickup-item'\)\.forEach\(el => \{ el\.disabled = buyLocked \|\| Boolean\(pending\)/);
+  assert.match(source,/\.buy-item,\.pickup-item'\)\.forEach\(el => \{ el\.disabled = buyLocked;/);
   assert.doesNotMatch(source,/\.buy-item,\.pickup-item'\)\.forEach\(el => \{ el\.disabled =[^\n]*checkboxQueue\?\.has/);
 });
 
@@ -162,7 +162,7 @@ test('fatal stale-version rejection rolls back only rejected product', async () 
   await h.run();
   assert.equal(h.queue.project(base)[0].done,false);
   assert.equal(h.queue.size(),0);
-  assert.ok(h.events.some(x=>x.includes('другом телефоне')));
+  assert.ok(h.events.some(x=>x.includes('другом устройстве')));
   h.queue.stop();
 });
 
