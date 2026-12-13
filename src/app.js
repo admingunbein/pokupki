@@ -1195,6 +1195,22 @@ function positionFloating(x,y) {
   if (!pickupHold?.rect)return;
   floating.style.transform=`translate3d(${x-pickupHold.startX}px,${y-pickupHold.startY}px,0)`;
 }
+// POKUPKI v8.23 — fix physical PVZ box dimensions (not swipe/flight animation).
+// A CSS width alone has repeatedly failed on the installed iPhone PWA.
+// Force the BUTTON and its ART STAGE to measured pixel sizes every time it opens.
+function sizePickupBoxForViewport() {
+  const box = $('pickup-drop');
+  const stage = box?.querySelector('.pvz-box-stage');
+  if (!box || !stage) return;
+  const viewportWidth = window.visualViewport?.width || document.documentElement.clientWidth || window.innerWidth;
+  if (!Number.isFinite(viewportWidth) || viewportWidth < 200) return;
+  const width = Math.min(500, Math.round(viewportWidth * 1.11));
+  box.style.setProperty('width', `${width}px`, 'important');
+  box.style.setProperty('height', `${Math.round(width * 241 / 384)}px`, 'important');
+  stage.style.setProperty('width', `${width}px`, 'important');
+  stage.style.setProperty('height', `${Math.round(width * 208 / 384)}px`, 'important');
+}
+
 function showPickupGesture() {
   if (!pickupHold || pickupHold.active) return;
   const item=items.find(row=>row.id===pickupHold.itemId);
@@ -1217,6 +1233,7 @@ function showPickupGesture() {
   $('pvz-box-inside').textContent='';
   $('pickup-gesture').dataset.itemId=pickupHold.itemId;
   $('pickup-gesture').hidden=false;
+  sizePickupBoxForViewport();
 }
 // UI-only. A swipe updates the durable offline queue BEFORE any flight starts.
 // v2 rule: keep the card visible on the box floor until the flaps actually hide it.
@@ -1811,3 +1828,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
     notice('Не удалось подготовить приложение для открытия без сети. Онлайн-версия доступна.');
   });
 }
+
+// v8.23: keep a full-size box if the device changes orientation with PWA open.
+window.addEventListener('resize', () => {
+  if (!$('pickup-gesture').hidden) sizePickupBoxForViewport();
+});

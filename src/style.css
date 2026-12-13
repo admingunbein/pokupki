@@ -626,3 +626,19 @@
 #shopping .buy-page #items *::selection,
 #shopping .buy-page #done-items *::selection,
 #pickup-gesture *::selection{background:transparent!important;}
+
+
+/* POKUPKI v8.23 — box size only. This fallback covers pages before gesture JS runs.
+   The stage and container are both sized explicitly in showPickupGesture(). */
+#pickup-gesture #pickup-drop {
+  width: 111vw !important;
+  max-width: 500px !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+#pickup-gesture #pickup-drop > .pvz-box-stage {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
