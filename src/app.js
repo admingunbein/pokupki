@@ -1238,7 +1238,7 @@ function showPickupGesture() {
 // UI-only. A swipe updates the durable offline queue BEFORE any flight starts.
 // v2 rule: keep the card visible on the box floor until the flaps actually hide it.
 const PICKUP_BOX_V2_FLIGHT_MS = 480;
-const PICKUP_BOX_V2_CLOSE_MS = 460;
+const PICKUP_BOX_V2_CLOSE_MS = 270;
 const PICKUP_BOX_V2_DEPART_MS = 520;
 let pvzFlight = null, pvzFlightFallback = null, pvzPhaseTimer = null;
 let pvzAnimationActive = false, pvzSequenceId = 0;
